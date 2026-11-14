@@ -5,6 +5,14 @@
 // the user about, skip ones that are purely internal.
 export const CHANGELOG = [
   {
+    version: "v189",
+    items: [
+      "The play button now shows a loading spinner while a song is still loading, in both the mini player and the full player.",
+      "Opening a folder shows a loading indicator in the middle of the screen instead of a blank page.",
+      "Each folder now shows how many folders and songs it contains at the end of the list.",
+    ],
+  },
+  {
     version: "v188",
     items: [
       "Fixed the title and artist sometimes showing a different song than what was actually playing, on both the phone and the car's Bluetooth display.",

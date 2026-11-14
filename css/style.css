@@ -455,6 +455,32 @@ body.settings-open #now-playing-bar { display: none; }
   to { transform: rotate(360deg); }
 }
 
+/* Spinner standing in for the ▶/⏸ glyph while a song loads -- sized in em so
+   it tracks each button's own font-size (mini bar vs. full player). */
+.btn-spinner {
+  width: 0.8em;
+  height: 0.8em;
+  border-width: 0.1em;
+  margin: 0 0.1em;
+  box-sizing: border-box;
+  vertical-align: middle;
+}
+
+/* Folder loading / empty / error message: centered on screen. In normal flow
+   it sat below the (flex: 1) list, hidden behind the mini player. Overlays
+   (z-index 20, solid background) still cover it. */
+#status-msg {
+  position: fixed;
+  top: 50%;
+  left: 0;
+  right: 0;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+#status-msg:empty { display: none; }
+
+.list-count { padding: 18px 12px; font-size: 13px; }
+
 /* Overlays (search / settings / detail) */
 .overlay {
   position: fixed;

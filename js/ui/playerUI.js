@@ -2,6 +2,7 @@
 // what the player reports.
 
 import { el } from "../core/dom.js";
+import { isNative } from "../core/platform.js";
 import { formatTime } from "../core/text.js";
 import { findOnlineArtwork } from "../data/artwork.js";
 import { getThumbnailUrl } from "../data/graph.js";
@@ -61,6 +62,7 @@ function pulseArtSwap(el) {
 }
 
 player.onTrackChange = (item) => {
+  skipTrackArrived();
   el.nowPlayingBar.classList.remove("hidden");
   pulseArtSwap(el.npArt);
   pulseArtSwap(el.fullPlayerArt);
@@ -127,14 +129,71 @@ el.fullArt.addEventListener("error", () => {
   el.fullArtFallback.classList.remove("hidden");
 });
 
-player.onPlayStateChange = (isPlaying) => {
-  const symbol = isPlaying ? "⏸" : "▶";
-  el.miniPlayPauseBtn.textContent = symbol;
-  el.fullPlayPauseBtn.textContent = symbol;
+// The play/pause buttons show a spinner while a song is still being fetched,
+// same as the notification's own control does. Driven entirely by signals the
+// player already sends (onStatus/onPlayStateChange) -- nothing extra is polled.
+let isPlaying = false;
+let isLoading = false;
+
+function renderPlayButtons() {
+  for (const btn of [el.miniPlayPauseBtn, el.fullPlayPauseBtn]) {
+    if (isLoading) btn.innerHTML = `<span class="spinner btn-spinner"></span>`;
+    else btn.textContent = isPlaying ? "⏸" : "▶";
+  }
+}
+
+function setLoading(value) {
+  if (isLoading === value) return;
+  isLoading = value;
+  renderPlayButtons();
+}
+
+// Native Next/Previous load inside native code and never send a "Loading"
+// status, so the spinner is started here and held until the NEW song is
+// audibly playing -- not merely announced. Native answers a skip in one of two
+// ways, both starting with onStatus("") (see clearPendingAdvanceFeedback):
+//   - a new track: onTrackChange follows in the same tick, well before any
+//     audio; the spinner then waits for the next "playing" state.
+//   - nothing to load (same-track restart, end of queue): no onTrackChange
+//     follows, so the spinner is dropped right away.
+// Not done on the web: a no-op skip there sends nothing at all to clear it.
+let skipPending = false; // skip tapped, not yet known whether a new track is coming
+let skipSafetyTimer = null;
+
+function endSkipWait() {
+  skipPending = false;
+  clearTimeout(skipSafetyTimer);
+}
+
+function markSkipLoading() {
+  if (!isNative()) return;
+  skipPending = true;
+  clearTimeout(skipSafetyTimer);
+  // Never leave a spinner up forever if an expected event somehow never arrives.
+  skipSafetyTimer = setTimeout(() => {
+    skipPending = false;
+    setLoading(false);
+  }, 30000);
+  setLoading(true);
+}
+
+// Called from onTrackChange: the skip did produce a new track.
+function skipTrackArrived() {
+  if (skipPending) skipPending = false; // spinner stays until onPlayStateChange(true)
+}
+
+player.onPlayStateChange = (playing) => {
+  isPlaying = playing;
+  // While a skip is still unanswered, "playing" can only be about the old song.
+  if (playing && !skipPending) {
+    isLoading = false;
+    clearTimeout(skipSafetyTimer);
+  }
+  renderPlayButtons();
   // Drives the equalizer-bar animation (CSS) on every "now playing" row
   // anywhere in the DOM at once — a single toggle here instead of hunting
   // down and re-rendering each row individually whenever play/pause changes.
-  document.body.classList.toggle("audio-paused", !isPlaying);
+  document.body.classList.toggle("audio-paused", !playing);
 };
 
 // Toast rather than el.statusMsg (used below to be reserved for folder-load
@@ -155,8 +214,23 @@ player.onPlayStateChange = (isPlaying) => {
 player.onStatus = (message) => {
   if (!message) {
     hideToast();
+    if (skipPending) {
+      // Decided one tick later: by then onTrackChange has either claimed this
+      // skip (keep spinning until it plays) or it was a no-op (stop now).
+      setTimeout(() => {
+        if (!skipPending) return;
+        endSkipWait();
+        setLoading(false);
+      }, 0);
+      return;
+    }
+    setLoading(false);
     return;
   }
+  // Still working on it while loading or retrying; anything else is a final error.
+  const stillTrying = message.startsWith("Loading") || message.startsWith("Connection trouble");
+  if (!stillTrying) endSkipWait();
+  setLoading(stillTrying);
   if (message.startsWith("Loading")) return;
   showToast(message, null);
 };
@@ -211,6 +285,7 @@ function pulsePress(button) {
 el.miniPrevBtn.addEventListener("click", (e) => {
   e.stopPropagation();
   pulsePress(el.miniPrevBtn);
+  markSkipLoading();
   playPrevious();
 });
 
@@ -222,6 +297,7 @@ el.miniPlayPauseBtn.addEventListener("click", (e) => {
 el.miniNextBtn.addEventListener("click", (e) => {
   e.stopPropagation();
   pulsePress(el.miniNextBtn);
+  markSkipLoading();
   playNext();
 });
 
@@ -278,6 +354,7 @@ function wireHoldToSeek(button, direction, tapAction) {
   button.addEventListener("pointerup", () => {
     if (!endHold()) {
       pulsePress(button);
+      markSkipLoading();
       tapAction();
     }
   });

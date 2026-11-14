@@ -142,8 +142,35 @@ export function reloadCurrentFolder() {
 function removeTrackRowInstantly(trackId) {
   const row = Array.from(el.fileList.querySelectorAll(".track-row")).find((r) => r.dataset.trackId === trackId);
   if (row) row.remove();
-  if (!el.fileList.children.length) el.statusMsg.textContent = "This folder is empty.";
+  if (!el.fileList.querySelector(".row")) el.statusMsg.textContent = "This folder is empty.";
 }
+
+// "10 folders and 3 songs" under the last row. Counted from the rows actually
+// on screen and refreshed by a MutationObserver, so it stays right however a
+// row goes away (the ⋮ menu, the full player's trash icon, a reload) without
+// each of those paths having to remember to update it. The observer only fires
+// when rows are added/removed -- never while scrolling or playing -- and one
+// folder render arrives as a single batch.
+const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+
+function updateListCount() {
+  const folders = el.fileList.querySelectorAll(":scope > .folder-row").length;
+  const songs = el.fileList.querySelectorAll(":scope > .track-row").length;
+  let label = el.fileList.querySelector(":scope > .list-count");
+  if (!folders && !songs) {
+    if (label) label.remove();
+    return;
+  }
+  const text = [folders && plural(folders, "folder"), songs && plural(songs, "song")].filter(Boolean).join(" and ");
+  if (!label) {
+    label = document.createElement("p");
+    label.className = "status-msg list-count";
+  }
+  if (label.textContent !== text) label.textContent = text;
+  if (el.fileList.lastElementChild !== label) el.fileList.appendChild(label);
+}
+
+new MutationObserver(updateListCount).observe(el.fileList, { childList: true });
 
 // One level up in the main view (the Android back button). False when already at the top.
 export function goUpOneFolder() {
