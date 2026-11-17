@@ -46,9 +46,20 @@ class NativeAuthClient {
     // encountered a client request loop") and refusing the request outright,
     // turning one bad token into a recurring several-minute outage across
     // multiple songs instead of a single clean failure.
+    //
+    // tokenDead separates "this refresh token will never work again" (only
+    // then is the sign-in actually discarded) from "Microsoft refused this
+    // request right now" (throttling, a server error, an outage): both must
+    // not be retried in a loop, but only the first justifies signing the user
+    // out. Confirmed as a real bug when every refusal was treated as dead: a
+    // Microsoft-side outage or a single 5xx wiped a perfectly good sign-in and
+    // forced a full interactive login for nothing.
     static class TokenRejectedException extends IOException {
-        TokenRejectedException(String message) {
+        final boolean tokenDead;
+
+        TokenRejectedException(String message, boolean tokenDead) {
             super(message);
+            this.tokenDead = tokenDead;
         }
     }
 
@@ -92,6 +103,10 @@ class NativeAuthClient {
         prefs.edit().putString(KEY_ACCESS, access).putString(KEY_REFRESH, refresh).putLong(KEY_EXPIRES, expiresAtMs).apply();
     }
 
+    synchronized boolean hasTokens() {
+        return refreshToken != null;
+    }
+
     synchronized void clearTokens() {
         accessToken = null;
         refreshToken = null;
@@ -121,12 +136,12 @@ class NativeAuthClient {
         // window never reaches the network at all, instead of each one
         // trying (and failing) its own refresh.
         if (System.currentTimeMillis() < rejectedUntil) {
-            throw new TokenRejectedException("Sign-in was just rejected -- waiting before trying again");
+            throw new TokenRejectedException("Sign-in was just rejected -- waiting before trying again", false);
         }
         // Same non-retryable family as a rejected refresh (see
         // TokenRejectedException) -- a missing token won't appear on retry
         // either, only once JS pushes fresh ones in via setAuthTokens().
-        if (refreshToken == null) throw new TokenRejectedException("Not signed in");
+        if (refreshToken == null) throw new TokenRejectedException("Not signed in", false);
         if (!force && accessToken != null && expiresAt - 60000 > System.currentTimeMillis()) return accessToken;
         refresh();
         return accessToken;
@@ -157,17 +172,20 @@ class NativeAuthClient {
         try {
             data = post(AUTHORITY + "/oauth2/v2.0/token", body);
         } catch (TokenRejectedException e) {
-            // Microsoft rejected this exact refresh token -- clear it instead
-            // of leaving it in place for the next advance attempt to retry
-            // and fail identically (see TokenRejectedException's own
-            // comment).
-            clearTokens();
+            // Either way, back off instead of letting the next attempt send
+            // the identical request again (see REJECTION_COOLDOWN_MS).
             rejectedUntil = System.currentTimeMillis() + REJECTION_COOLDOWN_MS;
-            // Tells JS to forget its own cached copy too, instead of trusting
-            // it (by locally-cached expiresAt alone) for up to ~55 more
-            // minutes while native has already given up on the same tokens.
-            NativePlayerPlugin plugin = NativePlayerPlugin.getInstance();
-            if (plugin != null) plugin.notifyAuthTokensCleared();
+            if (e.tokenDead) {
+                // Microsoft rejected this exact refresh token for good --
+                // only now is the sign-in actually discarded (see
+                // TokenRejectedException's own comment).
+                clearTokens();
+                // Tells JS to forget its own cached copy too, instead of
+                // trusting it (by locally-cached expiresAt alone) for up to
+                // ~55 more minutes while native has already given up on it.
+                NativePlayerPlugin plugin = NativePlayerPlugin.getInstance();
+                if (plugin != null) plugin.notifyAuthTokensCleared();
+            }
             throw e;
         }
         String newAccess = data.optString("access_token", null);
@@ -217,7 +235,15 @@ class NativeAuthClient {
                 // lets callers retry a connectivity hiccup but not a
                 // confirmed-bad token -- see TokenRejectedException.
                 String msg = json.has("error_description") ? json.optString("error_description") : "Token request failed (" + status + ")";
-                throw new TokenRejectedException(msg);
+                // Dead only when Microsoft says the grant itself is no longer
+                // usable. A 5xx, throttling, or its own "client request loop"
+                // refusal (AADSTS50196, also reported as invalid_grant) says
+                // nothing about the token -- it works again later.
+                String error = json.optString("error", "");
+                boolean tokenDead = status < 500
+                        && ("invalid_grant".equals(error) || "interaction_required".equals(error))
+                        && !msg.contains("AADSTS50196");
+                throw new TokenRejectedException(msg, tokenDead);
             }
             return json;
         } finally {

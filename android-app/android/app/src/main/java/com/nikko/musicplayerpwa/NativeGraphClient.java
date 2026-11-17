@@ -39,8 +39,9 @@ class NativeGraphClient {
             } catch (ItemGoneException e) {
                 throw e; // not retryable, same as graph.js's shouldRetry
             } catch (NativeAuthClient.TokenRejectedException e) {
-                // Not retryable: NativeAuthClient already cleared the dead
-                // token, so a retry here would just send the identical
+                // Not retryable, whether the token is dead (already cleared by
+                // NativeAuthClient) or Microsoft only refused for now (kept,
+                // behind a cooldown): a retry here would just send the identical
                 // rejected request again -- precisely the pattern that got
                 // this flagged as a "client request loop" by Microsoft's own
                 // server (AADSTS50196) and made WORSE by retrying. Fail

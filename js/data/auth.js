@@ -178,9 +178,27 @@ function tokensFromResponse(data) {
   };
 }
 
+// Hands native this copy only when native has none of its own. Native's is
+// the newer one whenever they differ (it may have refreshed while the WebView
+// was frozen or gone), and overwriting it on every launch pushed a possibly
+// older refresh token back over the current one.
+//
+// The other direction matters too: if this copy is missing but native still
+// holds a sign-in (sign-out and a real rejection both clear native's as well,
+// so that only happens when this copy alone was lost), the session is still
+// valid -- a placeholder marks it signed in, and the first token request
+// fetches the real values from native as usual.
 async function nativeInitAuth() {
   const tokens = getStoredNativeTokens();
-  if (tokens) pushTokensToNative(tokens);
+  const plugin = window.Capacitor.Plugins && window.Capacitor.Plugins.NativePlayer;
+  let nativeHasTokens = false;
+  try {
+    nativeHasTokens = !!(plugin && plugin.hasAuthTokens && (await plugin.hasAuthTokens()).value);
+  } catch {
+    nativeHasTokens = false;
+  }
+  if (tokens && !nativeHasTokens) pushTokensToNative(tokens);
+  if (!tokens && nativeHasTokens) cacheNativeTokensLocally({ accessToken: "", refreshToken: "", expiresAt: 0 });
   return nativeGetActiveAccount();
 }
 
@@ -324,14 +342,34 @@ async function nativeGetAccessToken(force) {
       // one implementation left to call -- so a force:true call made here
       // right after a force:false one is still safely serialized there, even
       // though it isn't shared with that earlier call above.
-      const fresh = await window.Capacitor.Plugins.NativePlayer.getAccessToken({ force });
+      const plugin = window.Capacitor.Plugins.NativePlayer;
+      let fresh;
+      try {
+        fresh = await plugin.getAccessToken({ force });
+      } catch (err) {
+        if (!err || err.code !== "NO_TOKENS") throw err;
+        // Native lost its copy (not a rejection): give it ours and try once
+        // more -- unless ours is only the placeholder from nativeInitAuth().
+        if (!tokens.refreshToken) throw err;
+        await plugin.setAuthTokens(tokens);
+        fresh = await plugin.getAccessToken({ force });
+      }
       // Don't resurrect tokens in localStorage if sign-out happened while
       // this was in flight -- see authGeneration's own comment.
       if (myGeneration === authGeneration) cacheNativeTokensLocally(fresh);
       return fresh.accessToken;
     } catch (err) {
-      localStorage.removeItem(NATIVE_TOKEN_KEY);
-      throw new Error("Sign-in expired — please sign in again");
+      // The sign-in is only given up when Microsoft itself rejected it (or
+      // there is truly no token left). Confirmed as a real bug when EVERY
+      // failure landed here the same way: one refresh attempted on a bad
+      // connection wiped the stored tokens, and the next app start showed the
+      // sign-in screen for an account that was still perfectly valid.
+      const code = err && err.code;
+      if (code === "TOKEN_DEAD" || code === "NO_TOKENS") {
+        localStorage.removeItem(NATIVE_TOKEN_KEY);
+        throw new Error("Sign-in expired — please sign in again");
+      }
+      throw new Error("Couldn't refresh your sign-in — check your connection");
     } finally {
       // Only if nothing newer (e.g. a force:true call this one couldn't
       // share) has already replaced it -- otherwise this would wipe out that

@@ -670,9 +670,24 @@ public class NativePlayerPlugin extends Plugin {
     public void setAuthTokens(PluginCall call) {
         String accessToken = call.getString("accessToken");
         String refreshToken = call.getString("refreshToken");
-        long expiresAt = Math.round(call.getDouble("expiresAt", 0.0));
+        // optDouble, not call.getDouble(): Capacitor's getDouble() only accepts
+        // Double/Float/Integer and silently returns the default for a Long --
+        // which is what a millisecond timestamp arrives as. Confirmed on-device
+        // (native_auth.xml held expiresAt=0 right after a fresh sign-in): every
+        // token JS handed over was stored as already expired, forcing a refresh
+        // against Microsoft on the very next use, i.e. on every app launch.
+        long expiresAt = Math.round(call.getData().optDouble("expiresAt", 0.0));
         NativeAuthClient.getInstance(getContext()).setTokens(accessToken, refreshToken, expiresAt);
         call.resolve();
+    }
+
+    // Lets auth.js leave native's own tokens alone at startup when it already
+    // has some -- native's copy is the newer one whenever they differ.
+    @PluginMethod
+    public void hasAuthTokens(PluginCall call) {
+        JSObject data = new JSObject();
+        data.put("value", NativeAuthClient.getInstance(getContext()).hasTokens());
+        call.resolve(data);
     }
 
     @PluginMethod
@@ -699,8 +714,16 @@ public class NativePlayerPlugin extends Plugin {
             data.put("refreshToken", snapshot[1]);
             data.put("expiresAt", Double.parseDouble(snapshot[2]));
             call.resolve(data);
+        } catch (NativeAuthClient.TokenRejectedException e) {
+            // The code is what auth.js acts on: only TOKEN_DEAD (Microsoft
+            // rejected the sign-in for good) or NO_TOKENS (native has none)
+            // may end the session there. Anything else -- including the
+            // generic rejection below for a plain network failure -- must
+            // leave the user signed in.
+            String code = e.tokenDead ? "TOKEN_DEAD" : !NativeAuthClient.getInstance(getContext()).hasTokens() ? "NO_TOKENS" : "TEMPORARY";
+            call.reject(e.getMessage(), code, e);
         } catch (Exception e) {
-            call.reject(e.getMessage(), e);
+            call.reject(e.getMessage(), "TEMPORARY", e);
         }
     }
 

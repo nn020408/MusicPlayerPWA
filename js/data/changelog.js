@@ -5,6 +5,13 @@
 // the user about, skip ones that are purely internal.
 export const CHANGELOG = [
   {
+    version: "v190",
+    items: [
+      "Fixed being asked to sign in again after a bad connection or a Microsoft outage. You now stay signed in unless Microsoft actually rejects the sign-in.",
+      "Fixed an empty \"NubePlayer\" player with dead buttons staying in the notification shade after Android closed the app in the background.",
+    ],
+  },
+  {
     version: "v189",
     items: [
       "The play button now shows a loading spinner while a song is still loading, in both the mini player and the full player.",

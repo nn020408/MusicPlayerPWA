@@ -38,6 +38,7 @@ globalThis.localStorage = {
 let postCalls = 0;
 let postDelayMs = 20; // a window a second concurrent call could race into
 let nativeShouldFail = false;
+let nativeFailCode = "TEMPORARY"; // what NativePlayerPlugin.getAccessToken() rejects with -- see its own comment
 globalThis.window = {
   location: { origin: "https://localhost", pathname: "/index.html" }, // auth.js's web-side MSAL config reads this unconditionally at module load
   Capacitor: {
@@ -49,7 +50,7 @@ globalThis.window = {
         getAccessToken: () => new Promise((resolve, reject) => {
           setTimeout(() => {
             postCalls++;
-            if (nativeShouldFail) { reject(new Error("Token refresh rejected")); return; }
+            if (nativeShouldFail) { reject(Object.assign(new Error("Token refresh failed"), { code: nativeFailCode })); return; }
             resolve({ accessToken: "fresh-token-" + postCalls, refreshToken: "fresh-refresh-" + postCalls, expiresAt: Date.now() + 3600 * 1000 });
           }, postDelayMs);
         }),
@@ -83,12 +84,31 @@ globalThis.msal = { PublicClientApplication: function () { return {}; } }; // au
   const direct = await getAccessToken();
   check("a non-expired token is returned without refreshing", direct === "still-good" && postCalls === 0);
 
-  // ---- a failed refresh clears the stored tokens and gives a clear error
-  store.nativeAuthTokens = JSON.stringify({ accessToken: "stale2", refreshToken: "bad-refresh", expiresAt: Date.now() - 1000 });
+  // ---- a network/temporary failure must NOT sign the user out
+  store.nativeAuthTokens = JSON.stringify({ accessToken: "stale2", refreshToken: "good-refresh", expiresAt: Date.now() - 1000 });
   nativeShouldFail = true;
+  nativeFailCode = "TEMPORARY";
+  let threwConnection = false;
+  try { await getAccessToken(); } catch (e) { threwConnection = /check your connection/.test(e.message); }
+  check("a temporary refresh failure keeps the stored tokens", threwConnection && store.nativeAuthTokens !== undefined);
+
+  // ---- a failure with no code at all is treated the same safe way
+  nativeFailCode = undefined;
+  try { await getAccessToken(); } catch (e) { /* expected */ }
+  check("an unclassified refresh failure keeps the stored tokens", store.nativeAuthTokens !== undefined);
+
+  // ---- once the connection is back, the same stored tokens just work again
+  nativeShouldFail = false;
+  const recovered = await getAccessToken();
+  check("the next refresh succeeds without signing in again", /^fresh-token-/.test(recovered));
+
+  // ---- only a real rejection by Microsoft ends the session
+  store.nativeAuthTokens = JSON.stringify({ accessToken: "stale3", refreshToken: "bad-refresh", expiresAt: Date.now() - 1000 });
+  nativeShouldFail = true;
+  nativeFailCode = "TOKEN_DEAD";
   let threwExpired = false;
   try { await getAccessToken(); } catch (e) { threwExpired = /Sign-in expired/.test(e.message); }
-  check("a failed refresh clears the stored tokens and says sign-in expired", threwExpired && store.nativeAuthTokens === undefined);
+  check("a rejected sign-in clears the stored tokens and says sign-in expired", threwExpired && store.nativeAuthTokens === undefined);
 
   process.exit(bad ? 1 : 0);
 })().catch((e) => { console.log("FAIL auth-refresh test crashed: " + (e && e.stack || e)); process.exit(1); });

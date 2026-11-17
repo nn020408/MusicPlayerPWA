@@ -17,6 +17,7 @@ import android.os.Build;
 import android.support.v4.media.session.PlaybackStateCompat;
 
 import androidx.core.app.NotificationCompat;
+import androidx.core.app.ServiceCompat;
 import androidx.core.content.ContextCompat;
 import androidx.media.session.MediaButtonReceiver;
 import androidx.media3.common.AudioAttributes;
@@ -230,6 +231,23 @@ public class PlaybackService extends MediaSessionService {
 
     private void updateNotification() {
         if (notificationManager != null) notificationManager.notify(NOTIFICATION_ID, buildNotification());
+    }
+
+    // A null intent only ever means Android itself restarted this service
+    // after killing the app's process (the service is sticky). Nothing is
+    // loaded at that point and the WebView that owns the queue isn't running,
+    // so staying up just left a media card in the notification shade showing
+    // "NubePlayer" with buttons that did nothing -- confirmed on-device by
+    // killing the process while paused. Bow out instead; opening the app
+    // starts everything normally.
+    @Override
+    public int onStartCommand(Intent intent, int flags, int startId) {
+        if (intent == null) {
+            ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE);
+            stopSelf();
+            return START_NOT_STICKY;
+        }
+        return super.onStartCommand(intent, flags, startId);
     }
 
     @Override
