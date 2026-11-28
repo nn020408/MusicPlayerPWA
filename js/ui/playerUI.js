@@ -13,7 +13,7 @@ import { deleteTrackWithConfirm } from "./trackActions.js";
 import { paintFallbackArt } from "./fallbackArt.js";
 import { closeLyricsView, lyricsViewActive, provideRealTags, showLyricsForCurrentTrack, startTrackTags, updateActiveLyricsLine } from "./lyrics.js";
 import { hideToast, showToast } from "./toast.js";
-import { updateNowPlayingRows } from "./trackRow.js";
+import { clearRowLoading, updateNowPlayingRows } from "./trackRow.js";
 import { openUpNextView } from "./upNext.js";
 
 // Only tried once neither OneDrive's thumbnail nor the file's own embedded
@@ -63,6 +63,7 @@ function pulseArtSwap(el) {
 
 player.onTrackChange = (item) => {
   skipTrackArrived();
+  clearRowLoading();
   el.nowPlayingBar.classList.remove("hidden");
   pulseArtSwap(el.npArt);
   pulseArtSwap(el.fullPlayerArt);
@@ -229,7 +230,10 @@ player.onStatus = (message) => {
   }
   // Still working on it while loading or retrying; anything else is a final error.
   const stillTrying = message.startsWith("Loading") || message.startsWith("Connection trouble");
-  if (!stillTrying) endSkipWait();
+  if (!stillTrying) {
+    endSkipWait();
+    clearRowLoading();
+  }
   setLoading(stillTrying);
   if (message.startsWith("Loading")) return;
   showToast(message, null);

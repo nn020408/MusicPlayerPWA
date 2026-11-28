@@ -11,9 +11,7 @@ const THEME_KEY = "colorTheme";
 
 const THEMES = [
   { id: "midnight", name: "Midnight", bg: "#121212", accent: "#1db954" },
-  { id: "ocean", name: "Deep Ocean", bg: "#0f1720", accent: "#3ea6ff" },
-  { id: "ember", name: "Sunset Ember", bg: "#1c1210", accent: "#ff8a5c" },
-  { id: "violet", name: "Violet Nights", bg: "#160f1e", accent: "#b280ff" },
+  { id: "dark", name: "Dark", bg: "#000000", accent: "#1db954" },
   { id: "daylight", name: "Daylight", bg: "#f6f7f8", accent: "#0f6b35" },
 ];
 

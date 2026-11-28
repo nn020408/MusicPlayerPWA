@@ -15,6 +15,35 @@ export const EQUALIZER_ICON = `<span class="row-icon playing"><span class="bar">
 
 const NOTE_ICON = `<span class="row-icon">🎵</span>`;
 
+const SPINNER_ICON = `<span class="row-icon"><span class="spinner row-spinner"></span></span>`;
+
+// The song you just tapped shows a spinner in place of its icon until it is
+// actually playing (playerUI.js calls clearRowLoading() on the track change,
+// or on a final error), so a tap is never left looking like nothing happened.
+// Only one row at a time: tapping another song moves the spinner there.
+let loadingRow = null;
+let loadingTimer = null;
+
+function setRowIcon(row, html) {
+  const icon = row.querySelector(".row-icon");
+  if (icon) icon.outerHTML = html;
+}
+
+export function clearRowLoading() {
+  clearTimeout(loadingTimer);
+  if (!loadingRow) return;
+  const row = loadingRow;
+  loadingRow = null;
+  setRowIcon(row, row.classList.contains("now-playing-row") ? EQUALIZER_ICON : NOTE_ICON);
+}
+
+function markRowLoading(row) {
+  clearRowLoading();
+  loadingRow = row;
+  setRowIcon(row, SPINNER_ICON);
+  loadingTimer = setTimeout(clearRowLoading, 30000); // never spin forever if no outcome arrives
+}
+
 // `selectable` opts a row into the multi-select gesture — only the main
 // folder view's tracks pass this; Search results and a playlist's detail
 // list render the exact same rows they always have.
@@ -51,6 +80,7 @@ export function trackRow(track, { onPlay, onMenu, selectable = false, reorderabl
       toggleItemSelection("track", track.id, track.name, track, row);
       return;
     }
+    markRowLoading(row);
     onPlay();
   });
   row.querySelector(".row-menu-btn").addEventListener("click", (e) => {
@@ -84,7 +114,6 @@ export function updateNowPlayingRows() {
     const wasPlaying = row.classList.contains("now-playing-row");
     if (isPlaying === wasPlaying) return;
     row.classList.toggle("now-playing-row", isPlaying);
-    const icon = row.querySelector(".row-icon");
-    if (icon) icon.outerHTML = isPlaying ? EQUALIZER_ICON : NOTE_ICON;
+    if (row !== loadingRow) setRowIcon(row, isPlaying ? EQUALIZER_ICON : NOTE_ICON);
   });
 }

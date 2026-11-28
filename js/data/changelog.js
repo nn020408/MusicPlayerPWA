@@ -5,6 +5,19 @@
 // the user about, skip ones that are purely internal.
 export const CHANGELOG = [
   {
+    version: "v192",
+    items: [
+      "Fixed songs and folders staying highlighted in green after a quick tap or while scrolling.",
+      "Tapping a row now shows a ripple where you touched, and a tapped song shows a spinner until it starts playing.",
+    ],
+  },
+  {
+    version: "v191",
+    items: [
+      "Themes simplified to three: Midnight, Dark (true black) and Daylight.",
+    ],
+  },
+  {
     version: "v190",
     items: [
       "Fixed being asked to sign in again after a bad connection or a Microsoft outage. You now stay signed in unless Microsoft actually rejects the sign-in.",

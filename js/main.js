@@ -23,6 +23,7 @@ import "./ui/pullToRefresh.js";
 import "./ui/errorLogView.js";
 import "./ui/changelogView.js";
 import "./ui/swipe.js";
+import "./ui/rowFeedback.js";
 
 // Shows whatever was last playing (title/artist/colorful placeholder) without
 // fetching anything — no download URL, no real thumbnail/ID3 read — so

@@ -33,6 +33,7 @@ export function setupLongPress(row, onLongPress) {
   let timer = null;
   let firing = false;
   let cancelResetTimer = null;
+  let pressFrame = 0;
   let startX = 0;
   let startY = 0;
 
@@ -43,7 +44,15 @@ export function setupLongPress(row, onLongPress) {
     startY = e.clientY;
     row.classList.remove("press-cancel");
     clearTimeout(cancelResetTimer);
-    requestAnimationFrame(() => row.classList.add("pressing"));
+    // Only if the press is still going when the frame comes: a quick tap or a
+    // scroll can end it (cancelPress) before this runs. Confirmed as the cause
+    // of rows left permanently tinted green: the cancel found nothing to
+    // undo, then this frame switched the fill on with nothing left to clear it.
+    cancelAnimationFrame(pressFrame);
+    pressFrame = requestAnimationFrame(() => {
+      pressFrame = 0;
+      if (timer) row.classList.add("pressing");
+    });
     timer = setTimeout(() => {
       firing = true;
       timer = null;
@@ -61,6 +70,8 @@ export function setupLongPress(row, onLongPress) {
   });
 
   function cancelPress() {
+    cancelAnimationFrame(pressFrame);
+    pressFrame = 0;
     clearTimeout(timer);
     timer = null;
     if (row.classList.contains("pressing")) {
