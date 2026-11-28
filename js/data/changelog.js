@@ -5,6 +5,12 @@
 // the user about, skip ones that are purely internal.
 export const CHANGELOG = [
   {
+    version: "v193",
+    items: [
+      "New equalizer in the full player, next to the queue, lyrics and add buttons: presets plus a slider for each band. Your settings are remembered.",
+    ],
+  },
+  {
     version: "v192",
     items: [
       "Fixed songs and folders staying highlighted in green after a quick tap or while scrolling.",

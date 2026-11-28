@@ -26,6 +26,7 @@ import androidx.media3.common.MediaMetadata;
 import androidx.media3.common.PlaybackException;
 import androidx.media3.common.Player;
 import androidx.media3.exoplayer.ExoPlayer;
+import androidx.media3.exoplayer.analytics.AnalyticsListener;
 import androidx.media3.session.MediaSession;
 import androidx.media3.session.MediaSessionService;
 import androidx.media3.session.MediaStyleNotificationHelper;
@@ -99,6 +100,15 @@ public class PlaybackService extends MediaSessionService {
                 // the phone's own speaker.
                 .setHandleAudioBecomingNoisy(true)
                 .build();
+        // Equalizer follows the player's audio session (and a new one, if
+        // ExoPlayer ever switches) -- see NativeEqualizer.
+        NativeEqualizer.attach(this, player.getAudioSessionId());
+        player.addAnalyticsListener(new AnalyticsListener() {
+            @Override
+            public void onAudioSessionIdChanged(AnalyticsListener.EventTime eventTime, int audioSessionId) {
+                NativeEqualizer.attach(PlaybackService.this, audioSessionId);
+            }
+        });
         // The session is given a QueueAwarePlayer wrapper, not the raw
         // ExoPlayer directly, so hardware/notification Next/Previous
         // actually reach JS's real queue instead of silently no-op'ing
@@ -281,6 +291,7 @@ public class PlaybackService extends MediaSessionService {
             mediaSession.release();
             mediaSession = null;
         }
+        NativeEqualizer.release();
         if (player != null) {
             player.release();
             player = null;

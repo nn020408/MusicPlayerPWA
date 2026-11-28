@@ -681,6 +681,31 @@ public class NativePlayerPlugin extends Plugin {
         call.resolve();
     }
 
+    // Equalizer (see NativeEqualizer). `available` is false until a song has
+    // been loaded once, since the effect attaches to the player's audio session.
+    @PluginMethod
+    public void getEqualizer(PluginCall call) {
+        call.resolve(NativeEqualizer.getState(getContext()));
+    }
+
+    @PluginMethod
+    public void setEqualizerEnabled(PluginCall call) {
+        NativeEqualizer.setEnabled(getContext(), Boolean.TRUE.equals(call.getBoolean("enabled", false)));
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void setEqualizerBand(PluginCall call) {
+        NativeEqualizer.setBandLevel(getContext(), call.getInt("band", -1), call.getInt("level", 0));
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void setEqualizerPreset(PluginCall call) {
+        NativeEqualizer.setPreset(getContext(), call.getInt("preset", -1));
+        call.resolve(NativeEqualizer.getState(getContext()));
+    }
+
     // Lets auth.js leave native's own tokens alone at startup when it already
     // has some -- native's copy is the newer one whenever they differ.
     @PluginMethod

@@ -20,6 +20,10 @@ function handleBackPress() {
     exitSelectMode();
     return true;
   }
+  if (!el.eqModal.classList.contains("hidden")) {
+    el.eqModal.classList.add("hidden");
+    return true;
+  }
   if (!el.addPlaylistModal.classList.contains("hidden")) {
     el.addPlaylistModal.classList.add("hidden");
     return true;

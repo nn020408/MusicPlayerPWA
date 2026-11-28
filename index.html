@@ -385,6 +385,14 @@
           <path d="M7 11v1a5 5 0 0 0 10 0v-1M12 17v3M9.5 20h5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
         </svg>
       </button>
+      <button id="eq-btn" class="icon-btn hidden" title="Equalizer">
+        <svg class="icon-svg" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <path d="M6 4v16M12 4v16M18 4v16" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+          <circle cx="6" cy="14" r="2.4" fill="var(--bg)" stroke="currentColor" stroke-width="2" />
+          <circle cx="12" cy="8" r="2.4" fill="var(--bg)" stroke="currentColor" stroke-width="2" />
+          <circle cx="18" cy="16" r="2.4" fill="var(--bg)" stroke="currentColor" stroke-width="2" />
+        </svg>
+      </button>
       <button id="add-to-playlist-btn" class="icon-btn" title="Add to playlist">
         <svg class="icon-svg" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
           <path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" />
@@ -414,6 +422,23 @@
     <div id="up-next-now-row" class="row track-row now-playing-row up-next-now"></div>
     <div class="up-next-section-label">Next up</div>
     <div id="up-next-list" class="file-list"></div>
+  </div>
+
+  <!-- Equalizer (opened from the full player, see js/ui/equalizer.js) -->
+  <div id="eq-modal" class="modal hidden">
+    <div class="modal-box eq-box">
+      <div class="eq-header">
+        <h3>Equalizer</h3>
+        <label class="eq-switch">
+          <input id="eq-enabled" type="checkbox" />
+          <span class="eq-switch-track"><span class="eq-switch-thumb"></span></span>
+        </label>
+      </div>
+      <p id="eq-message" class="status-msg hidden"></p>
+      <div id="eq-presets" class="eq-presets"></div>
+      <div id="eq-bands" class="eq-bands"></div>
+      <button id="eq-done-btn" class="primary-btn">Done</button>
+    </div>
   </div>
 
   <!-- Add-to-playlist modal -->

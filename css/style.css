@@ -859,6 +859,38 @@ body.settings-open #now-playing-bar { display: none; }
   flex-direction: column;
 }
 .modal-box h3 { margin: 0 0 12px; }
+
+/* Equalizer panel (js/ui/equalizer.js) */
+.eq-box { max-height: 85vh; overflow-y: auto; }
+.eq-header { display: flex; align-items: center; justify-content: space-between; }
+.eq-header h3 { margin: 0; }
+.eq-switch { position: relative; display: inline-block; cursor: pointer; }
+.eq-switch input { position: absolute; opacity: 0; width: 0; height: 0; }
+.eq-switch-track {
+  display: block; width: 46px; height: 26px; border-radius: 13px;
+  background: var(--surface-2); border: 1px solid var(--border);
+  transition: background 0.15s ease;
+}
+.eq-switch-thumb {
+  position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%;
+  background: var(--text-dim); transition: transform 0.15s ease, background 0.15s ease;
+}
+.eq-switch input:checked + .eq-switch-track { background: var(--accent); border-color: var(--accent); }
+.eq-switch input:checked + .eq-switch-track .eq-switch-thumb { transform: translateX(20px); background: var(--accent-ink); }
+.eq-presets { display: flex; gap: 8px; overflow-x: auto; padding: 16px 0 8px; scrollbar-width: none; }
+.eq-presets::-webkit-scrollbar { display: none; }
+.eq-chip {
+  flex-shrink: 0; padding: 7px 14px; border-radius: 999px; font-size: 13px; cursor: pointer;
+  background: var(--surface-2); color: var(--text); border: 1px solid var(--border);
+}
+.eq-chip.active { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
+.eq-bands { padding: 8px 0 16px; }
+.eq-band { display: flex; align-items: center; gap: 12px; padding: 8px 0; }
+.eq-freq { width: 62px; font-size: 13px; color: var(--text-dim); flex-shrink: 0; }
+.eq-band input { flex: 1; accent-color: var(--accent); }
+.eq-db { width: 58px; text-align: right; font-size: 13px; font-variant-numeric: tabular-nums; flex-shrink: 0; }
+/* Off: settings stay visible and editable, just dimmed, so you can set them up before switching on. */
+#eq-modal.eq-off .eq-presets, #eq-modal.eq-off .eq-bands { opacity: 0.45; }
 .modal-box #add-playlist-list { overflow-y: auto; flex: 1; margin-bottom: 12px; }
 #delete-confirm-message { margin: 0 0 8px; line-height: 1.4; }
 #delete-confirm-code { font-size: 20px; letter-spacing: 2px; color: var(--danger); }
