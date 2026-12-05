@@ -28,7 +28,10 @@ import androidx.media3.common.MediaMetadata;
 import androidx.media3.common.PlaybackException;
 import androidx.media3.common.Player;
 import androidx.media3.common.audio.AudioProcessor;
+import androidx.media3.datasource.cache.CacheDataSource;
+import androidx.media3.exoplayer.DefaultLoadControl;
 import androidx.media3.exoplayer.DefaultRenderersFactory;
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory;
 import androidx.media3.exoplayer.ExoPlayer;
 import androidx.media3.exoplayer.audio.AudioSink;
 import androidx.media3.exoplayer.audio.DefaultAudioSink;
@@ -92,7 +95,22 @@ public class PlaybackService extends MediaSessionService {
                         .build();
             }
         };
-        player = new ExoPlayer.Builder(this, renderersFactory)
+        ExoPlayer.Builder builder = new ExoPlayer.Builder(this, renderersFactory)
+                // Weak signal: the player downloads the whole current song
+                // right away (up to 15 minutes / 40 MB ahead, instead of about
+                // 50 seconds), so a dead zone mid-song doesn't stop it. Starting
+                // playback still only waits for the first couple of seconds,
+                // same as before.
+                .setLoadControl(new DefaultLoadControl.Builder()
+                        .setBufferDurationsMs(15 * 60 * 1000, 15 * 60 * 1000,
+                                DefaultLoadControl.DEFAULT_BUFFER_FOR_PLAYBACK_MS,
+                                DefaultLoadControl.DEFAULT_BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS)
+                        .setTargetBufferBytes(40 * 1024 * 1024)
+                        .build());
+        // Songs already on the phone (see AudioCache) play from storage.
+        CacheDataSource.Factory cached = AudioCache.dataSourceFactory(this);
+        if (cached != null) builder.setMediaSourceFactory(new DefaultMediaSourceFactory(cached));
+        player = builder
                 // Explicit rather than relying on ExoPlayer's own defaults —
                 // USAGE_MEDIA/CONTENT_TYPE_MUSIC (not the unknown/movie-ish
                 // default) is what correctly identifies this to Android as

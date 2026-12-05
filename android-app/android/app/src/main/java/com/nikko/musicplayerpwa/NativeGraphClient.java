@@ -66,6 +66,13 @@ class NativeGraphClient {
         throw lastError != null ? lastError : new IOException("Couldn't resolve download URL");
     }
 
+    // One try, no retries: for looking ahead in the background (the next
+    // song's link, pre-loading), where waiting out a dead zone would only hold
+    // things up -- it's simply tried again at the next song change.
+    static String resolveDownloadUrlOnce(Context context, String itemId) throws IOException {
+        return resolveOnce(context, itemId);
+    }
+
     private static String resolveOnce(Context context, String itemId) throws IOException {
         String token = NativeAuthClient.getInstance(context).getAccessToken();
         HttpURLConnection conn = (HttpURLConnection) new URL(GRAPH_ROOT + "/me/drive/items/" + itemId).openConnection();

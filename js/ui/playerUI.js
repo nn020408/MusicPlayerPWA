@@ -7,7 +7,7 @@ import { formatTime } from "../core/text.js";
 import { findOnlineArtwork } from "../data/artwork.js";
 import { getThumbnailUrl } from "../data/graph.js";
 import { libraryArtistFor } from "../data/library.js";
-import { audioEl, currentTrack, cycleRepeat, player, playNext, playPause, playPrevious, seekTo, toggleShuffle } from "../player/player.js";
+import { audioEl, currentTrack, cycleRepeat, getUpcomingTracks, player, playNext, playPause, playPrevious, seekTo, toggleShuffle } from "../player/player.js";
 import { openAddToPlaylistModal } from "./addToPlaylist.js";
 import { tintForTrack, tintFromImage } from "./artTint.js";
 import { refreshFavoriteButton } from "./favoriteButton.js";
@@ -24,7 +24,20 @@ import { openUpNextView } from "./upNext.js";
 // Only tried once neither OneDrive's thumbnail nor the file's own embedded
 // picture panned out — a fixed delay rather than precisely sequencing two
 // independent async checks, since both normally settle well within this.
+// Covers found online (Apple's catalog) are loaded in CORS mode: that's what
+// lets the page read their color, and every copy (preload, probe, the two
+// <img>s) must use the same mode to share one download. OneDrive's own
+// thumbnails don't allow CORS, so they stay in the normal mode.
+const isOnlineCover = (url) => /mzstatic\.com/.test(url);
+
+function setCorsMode(img, url) {
+  if (isOnlineCover(url)) img.crossOrigin = "anonymous";
+  else img.removeAttribute("crossorigin");
+}
+
 function applyRealArt(url) {
+  setCorsMode(el.miniArt, url);
+  setCorsMode(el.fullArt, url);
   el.miniArt.src = url;
   el.miniArt.classList.remove("hidden");
   el.miniArtFallback.classList.add("hidden");
@@ -72,12 +85,83 @@ function pulseArtSwap(el) {
 // the colorful placeholder now stays up until the real picture is ready.
 function showArtWhenLoaded(url, item) {
   const probe = new Image();
+  setCorsMode(probe, url);
   probe.onload = () => {
     if (currentTrack() !== item) return;
     applyRealArt(url);
-    if (url.startsWith("blob:")) tintFromImage(item, probe); // the file's own picture; OneDrive covers are tinted natively
+    // The file's own picture or an online cover; OneDrive covers are tinted natively.
+    if (url.startsWith("blob:") || isOnlineCover(url)) tintFromImage(item, probe);
   };
   probe.src = url;
+}
+
+// The next two songs' covers are downloaded a few seconds into each song (the
+// same two songs the phone pre-downloads -- see NativePlayerPlugin's
+// schedulePrecache), so skipping shows the cover at once instead of waiting
+// for it, even with no signal. A song with no cover in OneDrive gets its
+// online cover looked up ahead of time too. Holding the loaded pictures keeps
+// them in memory for when they're needed; only the last few are kept.
+const COVER_PRELOAD_DELAY_MS = 6000;
+const preloadedCovers = new Map(); // itemId -> { url, img }
+let coverPreloadTimer = null;
+
+// Same title/artist tryOnlineArtFallback() asks with, so both share one lookup.
+function onlineCoverFor(item) {
+  const title = item.name.replace(/\.[^/.]+$/, "");
+  const artist = (item.audio && item.audio.artist) || "";
+  return findOnlineArtwork(title, artist);
+}
+
+function preloadCover(id, url) {
+  if (!url || preloadedCovers.has(id)) return;
+  const img = new Image();
+  setCorsMode(img, url);
+  img.src = url;
+  preloadedCovers.set(id, { url, img });
+  while (preloadedCovers.size > 6) preloadedCovers.delete(preloadedCovers.keys().next().value);
+}
+
+function preloadUpcomingCovers() {
+  for (const track of getUpcomingTracks(2)) {
+    if (preloadedCovers.has(track.id)) continue;
+    getThumbnailUrl(track.id).then((url) => {
+      if (url) preloadCover(track.id, url);
+      else onlineCoverFor(track).then((online) => preloadCover(track.id, online));
+    });
+  }
+}
+
+function scheduleCoverPreload() {
+  clearTimeout(coverPreloadTimer);
+  coverPreloadTimer = setTimeout(preloadUpcomingCovers, COVER_PRELOAD_DELAY_MS);
+}
+
+// Signal back after a dead zone: fetch the covers that couldn't load -- the
+// current song's (if it's still showing the placeholder) and the next two.
+window.addEventListener("online", () => {
+  const item = currentTrack();
+  if (!item) return;
+  scheduleCoverPreload();
+  if (!el.fullArt.classList.contains("hidden")) return; // its cover is already showing
+  tintForTrack(item);
+  getThumbnailUrl(item.id)
+    .then((url) => url || onlineCoverFor(item))
+    .then((url) => {
+      if (url && currentTrack() === item) showArtWhenLoaded(url, item);
+    });
+});
+
+// Reopening the app: the last song's cover and its color come back too (see
+// main.js's showRestoredTrackDisplay), without loading the song itself --
+// just the one small picture.
+export function showRestoredArt(item) {
+  tintForTrack(item);
+  scheduleCoverPreload(); // resuming this song isn't a song change, so start the upcoming covers here
+  getThumbnailUrl(item.id)
+    .then((url) => url || onlineCoverFor(item))
+    .then((url) => {
+      if (url && currentTrack() === item) showArtWhenLoaded(url, item);
+    });
 }
 
 // The file's format under the progress bar ("MP3 · 320 kbps"), like Amazon's
@@ -133,10 +217,16 @@ player.onTrackChange = (item) => {
   el.fullArtFallback.classList.remove("hidden");
   paintFallbackArt(item);
   tintForTrack(item);
+  scheduleCoverPreload();
   setTimeout(() => tryOnlineArtFallback(item), 2500);
 
   getThumbnailUrl(item.id).then((url) => {
-    if (!url || currentTrack() !== item) return;
+    if (currentTrack() !== item) return;
+    if (!url) {
+      const preloaded = preloadedCovers.get(item.id);
+      if (preloaded) showArtWhenLoaded(preloaded.url, item); // online cover found ahead of time
+      return;
+    }
     showArtWhenLoaded(url, item);
 
     // Also show the art on the lock-screen/notification media controls.

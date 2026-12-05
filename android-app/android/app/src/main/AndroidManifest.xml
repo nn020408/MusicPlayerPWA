@@ -93,6 +93,8 @@
     <!-- Permissions -->
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Knowing when signal comes back (leaving a dead zone), to pre-load the next songs right away. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- Android 14 (API 34) requires this specific permission to start a
          mediaPlayback-typed foreground service (PlaybackService), and
          POST_NOTIFICATIONS to show the persistent playback notification

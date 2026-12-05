@@ -84,6 +84,33 @@ public class NativePlayerPlugin extends Plugin {
         // very first thing to touch either class this process.
         NativeQueueManager.getInstance(getContext());
         NativeAuthClient.getInstance(getContext());
+        watchForSignal();
+    }
+
+    // Leaving a dead zone: whatever couldn't be pre-loaded while there was no
+    // signal (the next songs, their covers, the next song's link) is fetched
+    // right away instead of waiting for the next song change.
+    private void watchForSignal() {
+        try {
+            android.net.ConnectivityManager cm = (android.net.ConnectivityManager) getContext().getSystemService(android.content.Context.CONNECTIVITY_SERVICE);
+            if (cm == null) return;
+            android.net.NetworkRequest request = new android.net.NetworkRequest.Builder()
+                    .addCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                    .build();
+            cm.registerNetworkCallback(request, new android.net.ConnectivityManager.NetworkCallback() {
+                @Override
+                public void onAvailable(android.net.Network network) {
+                    main.post(() -> {
+                        ExoPlayer player = currentPlayer();
+                        if (player == null || player.getCurrentMediaItem() == null) return;
+                        prefetchNext();
+                        schedulePrecache();
+                    });
+                }
+            });
+        } catch (Exception e) {
+            Log.w(TAG, "Couldn't watch for signal changes", e);
+        }
     }
 
     public static NativePlayerPlugin getInstance() {
@@ -289,10 +316,27 @@ public class NativePlayerPlugin extends Plugin {
     // Only ever covers the immediate-next (delta +1) track, not Previous --
     // Previous's "restart vs go back" branching depends on live playback
     // position at the moment it's pressed, so there's nothing to prefetch for.
-    private volatile String prefetchedTrackId;
-    private volatile String prefetchedUrl;
+    //
+    // The song and its link are kept together in one object, swapped in a
+    // single write: the lookup runs on its own thread (see prefetchNext), so
+    // two separate fields could be read mid-update and pair one song with
+    // another song's link.
+    private static final class Prefetched {
+        final String trackId;
+        final String url;
+        Prefetched(String trackId, String url) {
+            this.trackId = trackId;
+            this.url = url;
+        }
+    }
+    private volatile Prefetched prefetched;
+
+    private String prefetchedUrlFor(String trackId) {
+        Prefetched p = prefetched;
+        return p != null && p.trackId.equals(trackId) ? p.url : null;
+    }
     // True for whatever's currently loaded if its URL came from the
-    // prefetch cache (see prefetchedTrackId's comment) rather than a fresh
+    // prefetch cache (see Prefetched's comment) rather than a fresh
     // NativeGraphClient.resolveDownloadUrl() call -- that fresh call is the
     // only thing that can ever surface an ItemGoneException, so a prefetched
     // URL for a track deleted in the window between prefetching it and
@@ -343,16 +387,24 @@ public class NativePlayerPlugin extends Plugin {
         if (track == null) return;
         try {
             String url;
-            boolean usedUnverifiedPrefetch = track.id.equals(prefetchedTrackId) && prefetchedUrl != null;
+            String prefetchedUrl = prefetchedUrlFor(track.id);
+            boolean usedUnverifiedPrefetch = prefetchedUrl != null;
+            String precachedUrl = precachedUrls.get(track.id);
             if (usedUnverifiedPrefetch) {
                 url = prefetchedUrl;
+            } else if (precachedUrl != null && AudioCache.isFullyCached(getContext(), track.id)) {
+                // Already downloaded in full (see schedulePrecache): plays from
+                // the phone without asking OneDrive, so it works with no signal.
+                // The saved link is never actually used for downloading.
+                url = precachedUrl;
+                usedUnverifiedPrefetch = true;
             } else {
                 url = NativeGraphClient.resolveDownloadUrl(getContext(), track.id);
             }
-            prefetchedTrackId = null;
-            prefetchedUrl = null;
+            prefetched = null;
             qm.commitPosition(candidatePos); // only now, having confirmed this track can actually be loaded
-            main.post(() -> loadResolvedTrack(track, url, candidatePos, usedUnverifiedPrefetch));
+            boolean unverified = usedUnverifiedPrefetch;
+            main.post(() -> loadResolvedTrack(track, url, candidatePos, unverified));
         } catch (NativeGraphClient.ItemGoneException e) {
             Log.w(TAG, "Dropping unavailable queue item " + track.id);
             JSObject data = new JSObject();
@@ -371,21 +423,106 @@ public class NativePlayerPlugin extends Plugin {
     }
 
     // Resolves and caches the upcoming track's URL ahead of time -- see
-    // prefetchedTrackId/prefetchedUrl's own comment. Runs on queueExecutor;
+    // Prefetched's own comment. Runs on queueExecutor;
     // best-effort only, a failure here just means the next resolveAndLoad()
     // falls back to its normal cold fetch.
+    //
+    // On its own thread with a single try, NOT on queueExecutor with retries:
+    // with no signal, the retrying version kept queueExecutor busy for up to
+    // a couple of minutes, and every Next press waited in line behind it --
+    // even for a song already downloaded to the phone. A song that's fully
+    // downloaded (see schedulePrecache) needs no network at all.
+    private final ExecutorService prefetchExecutor = Executors.newSingleThreadExecutor();
+
     private void prefetchNext() {
-        queueExecutor.execute(() -> {
+        prefetchExecutor.execute(() -> {
             NativeQueueManager qm = NativeQueueManager.getInstance(getContext());
             NativeQueueManager.TrackDescriptor next = qm.peek(1);
-            if (next == null || next.id.equals(prefetchedTrackId)) return;
+            if (next == null || prefetchedUrlFor(next.id) != null) return;
             try {
-                prefetchedUrl = NativeGraphClient.resolveDownloadUrl(getContext(), next.id);
-                prefetchedTrackId = next.id;
+                String saved = precachedUrls.get(next.id);
+                String url = saved != null && AudioCache.isFullyCached(getContext(), next.id)
+                        ? saved
+                        : NativeGraphClient.resolveDownloadUrlOnce(getContext(), next.id);
+                prefetched = new Prefetched(next.id, url);
             } catch (Exception ignored) {
                 // Best-effort -- see method comment.
             }
         });
+    }
+
+    // Smart pre-loading for weak signal: a few seconds into each song (so it
+    // never slows down the song starting), the next PRECACHE_AHEAD songs are
+    // downloaded in full into AudioCache, one at a time on their own thread.
+    // A new song change cancels whatever is still downloading and starts over
+    // from the new position; songs already on the phone are skipped. Network
+    // trouble just means it tries again at the next song change.
+    private static final int PRECACHE_AHEAD = 2;
+    private static final long PRECACHE_DELAY_MS = 6000;
+    private final ExecutorService precacheExecutor = Executors.newSingleThreadExecutor();
+    private final java.util.concurrent.atomic.AtomicInteger precacheGeneration = new java.util.concurrent.atomic.AtomicInteger();
+    private final java.util.Map<String, String> precachedUrls = new java.util.concurrent.ConcurrentHashMap<>();
+    private volatile androidx.media3.datasource.cache.CacheWriter activePrecache;
+
+    private void schedulePrecache() {
+        int generation = precacheGeneration.incrementAndGet();
+        androidx.media3.datasource.cache.CacheWriter running = activePrecache;
+        if (running != null) running.cancel();
+        main.postDelayed(() -> {
+            if (generation != precacheGeneration.get()) return; // skipped on since
+            precacheExecutor.execute(() -> precacheUpcoming(generation));
+        }, PRECACHE_DELAY_MS);
+    }
+
+    private void precacheUpcoming(int generation) {
+        androidx.media3.datasource.cache.CacheDataSource.Factory factory = AudioCache.dataSourceFactory(getContext());
+        if (factory == null) return;
+        NativeQueueManager qm = NativeQueueManager.getInstance(getContext());
+        if ("one".equals(qm.getRepeatMode())) return; // the same song repeats: nothing else is coming up
+        NativeQueueManager.TrackDescriptor current = qm.getCurrentTrack();
+        // Covers first (tiny): the notification picture and the players' color
+        // (getArtworkPixels) are then instant when you skip, even with no signal.
+        for (int ahead = 1; ahead <= PRECACHE_AHEAD; ahead++) {
+            if (generation != precacheGeneration.get()) return;
+            NativeQueueManager.TrackDescriptor next = qm.peek(ahead);
+            if (next == null) break;
+            if (artworkCache.get(next.id) != null) continue;
+            try {
+                byte[] bytes = NativeGraphClient.downloadThumbnail(getContext(), next.id);
+                if (bytes != null) artworkCache.put(next.id, bytes);
+            } catch (Exception e) {
+                break; // probably no signal right now
+            }
+        }
+        for (int ahead = 1; ahead <= PRECACHE_AHEAD; ahead++) {
+            if (generation != precacheGeneration.get()) return;
+            NativeQueueManager.TrackDescriptor next = qm.peek(ahead);
+            if (next == null) return;
+            if (current != null && next.id.equals(current.id)) continue; // a tiny queue wrapping around
+            if (AudioCache.isFullyCached(getContext(), next.id)) continue;
+            try {
+                String known = prefetchedUrlFor(next.id);
+                String url = known != null ? known : NativeGraphClient.resolveDownloadUrlOnce(getContext(), next.id);
+                if (generation != precacheGeneration.get()) return;
+                androidx.media3.datasource.DataSpec spec = new androidx.media3.datasource.DataSpec.Builder()
+                        .setUri(url)
+                        .setKey(next.id)
+                        .build();
+                androidx.media3.datasource.cache.CacheWriter writer =
+                        new androidx.media3.datasource.cache.CacheWriter(factory.createDataSource(), spec, null, null);
+                activePrecache = writer;
+                if (generation != precacheGeneration.get()) return;
+                writer.cache();
+                precachedUrls.put(next.id, url);
+            } catch (java.io.InterruptedIOException cancelled) {
+                return; // the song changed; the new schedule takes over
+            } catch (Exception e) {
+                Log.w(TAG, "Pre-loading " + next.id + " didn't finish", e);
+                return; // probably no signal right now; tried again at the next song change
+            } finally {
+                activePrecache = null;
+            }
+        }
     }
 
     private void loadResolvedTrack(NativeQueueManager.TrackDescriptor track, String url, int position, boolean usedUnverifiedPrefetch) {
@@ -397,11 +534,12 @@ public class NativePlayerPlugin extends Plugin {
                 .setTitle(track.name)
                 .setArtist(track.artist)
                 .build();
-        MediaItem item = new MediaItem.Builder().setUri(url).setMediaId(track.id).setMediaMetadata(metadata).build();
+        MediaItem item = new MediaItem.Builder().setUri(url).setMediaId(track.id).setCustomCacheKey(track.id).setMediaMetadata(metadata).build();
         player.setMediaItem(item, 0);
         player.prepare();
         prefetchNext();
         player.play();
+        schedulePrecache();
         fetchArtworkAsync(track.id);
         // UI-sync only (see js/player/nativeQueueSync.js) -- never blocks the
         // actual swap above, which has already happened by the time this fires.
@@ -629,11 +767,14 @@ public class NativePlayerPlugin extends Plugin {
                             .setArtist(artist)
                             .setAlbumTitle(album)
                             .build();
-                    MediaItem item = new MediaItem.Builder().setUri(url).setMediaId(itemId).setMediaMetadata(metadata).build();
+                    MediaItem.Builder itemBuilder = new MediaItem.Builder().setUri(url).setMediaId(itemId).setMediaMetadata(metadata);
+                    if (!itemId.isEmpty()) itemBuilder.setCustomCacheKey(itemId); // see AudioCache
+                    MediaItem item = itemBuilder.build();
                     player.setMediaItem(item, resumePositionMs);
                     player.prepare();
                     player.play();
                     prefetchNext();
+                    schedulePrecache();
                     fetchArtworkAsync(itemId);
                 }),
                 () -> call.reject("Playback service didn't start in time")

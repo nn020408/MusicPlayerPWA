@@ -14,6 +14,11 @@ const THEMES = [
   { id: "dark", name: "Dark", bg: "#000000", accent: "#1db954" },
   { id: "amazon", name: "Amazon Music", bg: "#050505", accent: "#25d1da" },
   { id: "daylight", name: "Daylight", bg: "#f6f7f8", accent: "#0f6b35" },
+  { id: "windows", name: "Windows", bg: "#202020", accent: "#60cdff", folder: "#ffc83d" },
+  { id: "windows-light", name: "Windows Light", bg: "#f3f3f3", accent: "#005fb8", folder: "#f2b01e" },
+  { id: "ocean", name: "Ocean", bg: "#0b1622", accent: "#2dd4bf", folder: "#fbbf24" },
+  { id: "sunset", name: "Sunset", bg: "#1c1117", accent: "#ff8a5b", folder: "#ffc857" },
+  { id: "forest", name: "Forest", bg: "#0e1712", accent: "#4ade80", folder: "#e9c46a" },
 ];
 
 function getSavedTheme() {
@@ -44,7 +49,7 @@ export function renderThemeList() {
     const row = document.createElement("div");
     row.className = "row theme-row" + (isActive ? " theme-row-active" : "");
     row.innerHTML = `
-      <span class="theme-swatch" style="background:${theme.bg}"><span class="theme-swatch-accent" style="background:${theme.accent}"></span></span>
+      <span class="theme-swatch" style="background:${theme.bg}"><span class="theme-swatch-accent" style="background:${theme.folder ? `linear-gradient(135deg, ${theme.accent} 50%, ${theme.folder} 50%)` : theme.accent}"></span></span>
       <div class="row-text"><div class="row-name">${theme.name}</div></div>
       ${isActive ? '<span class="theme-check">✓</span>' : ""}
     `;

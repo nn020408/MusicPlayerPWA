@@ -172,6 +172,9 @@ export function getThumbnailUrl(itemId) {
       const pick = set && (set.medium || set.small || set.large);
       return (pick && pick.url) || null;
     } catch (err) {
+      // A failed lookup (no signal) isn't remembered as "no cover": it's
+      // asked again next time. A song that genuinely has none stays cached above.
+      thumbnailCache.delete(itemId);
       return null;
     }
   })();

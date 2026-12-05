@@ -5,6 +5,22 @@
 // the user about, skip ones that are purely internal.
 export const CHANGELOG = [
   {
+    version: "v207",
+    items: [
+      "The next two songs' covers and colors are downloaded ahead too, so they appear instantly when you skip, even with no signal.",
+      "On repeat-one, nothing extra is downloaded (the same song just repeats).",
+    ],
+  },
+  {
+    version: "v206",
+    items: [
+      "Weak signal? The app now downloads the whole song you're playing plus the next two, so dead zones on the road don't stop the music. Songs already downloaded play even with no signal.",
+      "Reopening the app shows the last song's cover and color right away.",
+      "The mini player now sits right on the Home / Find / Library bar.",
+      "Five colorful new themes: Windows, Windows Light, Ocean, Sunset and Forest, with Windows-style yellow folders and colored buttons.",
+    ],
+  },
+  {
     version: "v205",
     items: [
       "The full player now takes on the same cover color as the mini player, so the two always match.",

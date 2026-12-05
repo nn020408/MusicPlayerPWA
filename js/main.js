@@ -13,6 +13,7 @@ import { audioEl, player, repeatMode, resetPlayer, restorePlaybackState, shuffle
 import { paintFallbackArt } from "./ui/fallbackArt.js";
 import { PLAY_ICON } from "./ui/icons.js";
 import { setScrollingText } from "./ui/marquee.js";
+import { showRestoredArt } from "./ui/playerUI.js";
 import { showToast } from "./ui/toast.js";
 import { ensureLibraryLoaded, markLibraryStale } from "./ui/libraryWork.js";
 import { openMainFolderView } from "./ui/folderView.js";
@@ -30,9 +31,9 @@ import "./ui/equalizer.js";
 import "./ui/moreMenu.js";
 import "./ui/tabBar.js";
 
-// Shows whatever was last playing (title/artist/colorful placeholder) without
-// fetching anything — no download URL, no real thumbnail/ID3 read — so
-// reopening the app doesn't spend data until you actually tap play.
+// Shows whatever was last playing (title/artist, then its cover and color)
+// without loading the song itself — no download URL, no ID3 read — so
+// reopening the app only spends one small picture until you tap play.
 function showRestoredTrackDisplay(item) {
   el.nowPlayingBar.classList.remove("hidden");
   const title = item.name.replace(/\.[^/.]+$/, "");
@@ -46,6 +47,7 @@ function showRestoredTrackDisplay(item) {
   el.fullArt.classList.add("hidden");
   el.fullArtFallback.classList.remove("hidden");
   paintFallbackArt(item);
+  showRestoredArt(item);
   el.miniPlayPauseBtn.innerHTML = PLAY_ICON;
   el.fullPlayPauseBtn.innerHTML = PLAY_ICON;
 }

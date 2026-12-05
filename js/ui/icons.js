@@ -12,7 +12,9 @@ const repeatPaths = `<path d="M17 3l3 3-3 3M4 11V9.5A3.5 3.5 0 0 1 7.5 6H20M7 21
 export const REPEAT_ICON = svg(repeatPaths);
 // List row icons (folders and songs).
 const rowSvg = (body) => `<svg class="row-svg" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">${body}</svg>`;
-export const FOLDER_ROW_SVG = rowSvg(`<path d="M3 7.5A1.5 1.5 0 0 1 4.5 6h4.6l2 2.2h8.4A1.5 1.5 0 0 1 21 9.7v8.8a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18.5Z" fill="currentColor" fill-opacity="0.18" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>`);
+// Two-tone folder: the colorful themes fill it and light up the front face,
+// like a Windows folder (see .folder-icon in style.css); other themes keep the outline.
+export const FOLDER_ROW_SVG = rowSvg(`<path class="folder-back" d="M3 7.5A1.5 1.5 0 0 1 4.5 6h4.6l2 2.2h8.4A1.5 1.5 0 0 1 21 9.7v8.8a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18.5Z" fill="currentColor" fill-opacity="0.18" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path class="folder-front" d="M3.9 11h16.2v7.5a.6.6 0 0 1-.6.6h-15a.6.6 0 0 1-.6-.6Z" fill="#fff" opacity="0"/>`);
 export const NOTE_ROW_SVG = rowSvg(`<circle cx="7" cy="17.5" r="2.6" stroke="currentColor" stroke-width="1.8"/><circle cx="17" cy="15.5" r="2.6" stroke="currentColor" stroke-width="1.8"/><path d="M9.6 17.5V5.2L19.6 3.5v12" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>`);
 export const MIC_ROW_SVG = rowSvg(`<rect x="9" y="3" width="6" height="11" rx="3" stroke="currentColor" stroke-width="1.8"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>`);
 export const REPEAT_ONE_ICON =svg(`${repeatPaths}<text x="12" y="14.6" text-anchor="middle" font-size="7.5" font-weight="700" fill="currentColor" font-family="sans-serif">1</text>`);

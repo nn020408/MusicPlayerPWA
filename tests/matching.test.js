@@ -43,19 +43,24 @@ const json = (body) => ({ ok: true, status: 200, json: async () => body });
   // ---- cover art (Apple's catalog): only a confident match is accepted
   const { findOnlineArtwork } = await load("artwork.js");
   const itunes = (results) => [(u) => u.startsWith("https://itunes.apple.com/search"), () => json({ results })];
+  // Each check asks about a different song: answers are kept for the session.
   routes = [itunes([{ trackName: "Enter Sandman", artistName: "Metallica", artworkUrl100: "https://img/100x100bb.jpg" }])];
   check("artwork: a matching song gives a larger cover", (await findOnlineArtwork("Enter Sandman", "Metallica")) === "https://img/600x600bb.jpg");
-  routes = [itunes([{ trackName: "Enter Sandman", artistName: "Some Cover Band", artworkUrl100: "https://img/100x100bb.jpg" }])];
-  check("artwork: right title but the wrong artist is rejected", (await findOnlineArtwork("Enter Sandman", "Metallica")) === null);
+  routes = [itunes([{ trackName: "Sad But True", artistName: "Some Cover Band", artworkUrl100: "https://img/100x100bb.jpg" }])];
+  check("artwork: right title but the wrong artist is rejected", (await findOnlineArtwork("Sad But True", "Metallica")) === null);
   routes = [itunes([{ trackName: "Other", artistName: "Other", artworkUrl100: "https://img/100x100bb.jpg" }])];
-  check("artwork: an unrelated result is rejected", (await findOnlineArtwork("Enter Sandman", "Metallica")) === null);
+  check("artwork: an unrelated result is rejected", (await findOnlineArtwork("Nothing Else Matters", "Metallica")) === null);
   routes = [itunes([
-    { trackName: "Enter Sandman", artistName: "Some Cover Band", artworkUrl100: "https://img/wrong100x100.jpg" },
-    { trackName: "Enter Sandman", artistName: "Metallica", artworkUrl100: "https://img/right100x100.jpg" },
+    { trackName: "Fade To Black", artistName: "Some Cover Band", artworkUrl100: "https://img/wrong100x100.jpg" },
+    { trackName: "Fade To Black", artistName: "Metallica", artworkUrl100: "https://img/right100x100.jpg" },
   ])];
-  check("artwork: the best-scored candidate wins, not the first", (await findOnlineArtwork("Enter Sandman", "Metallica")) === "https://img/right600x600.jpg");
+  check("artwork: the best-scored candidate wins, not the first", (await findOnlineArtwork("Fade To Black", "Metallica")) === "https://img/right600x600.jpg");
   routes = [[() => true, () => { throw new TypeError("Failed to fetch"); }]];
-  check("artwork: a network failure just means no cover", (await findOnlineArtwork("Enter Sandman", "Metallica")) === null);
+  check("artwork: a network failure just means no cover", (await findOnlineArtwork("One", "Metallica")) === null);
+  routes = [itunes([{ trackName: "One", artistName: "Metallica", artworkUrl100: "https://img/one100x100.jpg" }])];
+  check("artwork: a failed lookup is tried again later (no signal isn't remembered)", (await findOnlineArtwork("One", "Metallica")) === "https://img/one600x600.jpg");
+  routes = [[() => true, () => { throw new TypeError("should not be asked again"); }]];
+  check("artwork: a song already looked up isn't asked about again", (await findOnlineArtwork("Enter Sandman", "Metallica")) === "https://img/600x600bb.jpg");
 
   // ---- lyrics
   const { getLyricsForTrack } = await load("lyrics.js");
