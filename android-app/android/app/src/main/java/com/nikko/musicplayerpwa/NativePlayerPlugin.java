@@ -598,6 +598,29 @@ public class NativePlayerPlugin extends Plugin {
         });
     }
 
+    // A cover the app found itself -- online (Apple's catalog) or inside the
+    // song file -- for a song OneDrive has no thumbnail of, so the
+    // notification/lock screen shows the same picture as the app. The app
+    // also sends these ahead of time for the next songs, so they're already
+    // here when a song changes with the screen off. JPEG, base64.
+    @PluginMethod
+    public void setArtwork(PluginCall call) {
+        String itemId = call.getString("itemId");
+        String data = call.getString("data");
+        if (itemId == null || itemId.isEmpty() || data == null || data.isEmpty()) {
+            call.resolve();
+            return;
+        }
+        try {
+            byte[] bytes = android.util.Base64.decode(data, android.util.Base64.DEFAULT);
+            artworkCache.put(itemId, bytes);
+            applyArtwork(itemId, bytes); // only takes effect if it's the song loaded now
+        } catch (IllegalArgumentException e) {
+            Log.w(TAG, "Bad artwork data for " + itemId, e);
+        }
+        call.resolve();
+    }
+
     // A 12x12 shrunk copy of a song's cover for the mini player's color tint
     // (js/ui/artTint.js) -- the page can't read OneDrive's thumbnail pixels
     // itself. Runs on the artwork thread after the notification's own fetch

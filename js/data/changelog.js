@@ -5,6 +5,26 @@
 // the user about, skip ones that are purely internal.
 export const CHANGELOG = [
   {
+    version: "v210",
+    items: [
+      "Sharper covers in the big player (OneDrive's large picture instead of the medium one).",
+    ],
+  },
+  {
+    version: "v209",
+    items: [
+      "Some songs list a cover in OneDrive that OneDrive can't actually show. The app now notices this ahead of time and shows the online cover instantly instead (in the app and on the notification).",
+    ],
+  },
+  {
+    version: "v208",
+    items: [
+      "Fixed covers no longer loading after the app had been open for many hours (OneDrive's picture links expire; the app now refreshes them).",
+      "A cover that fails to load is tried again automatically.",
+      "Songs without a cover in OneDrive now show the cover the app found (online or inside the file) on the notification and lock screen too, not just in the app.",
+    ],
+  },
+  {
     version: "v207",
     items: [
       "The next two songs' covers and colors are downloaded ahead too, so they appear instantly when you skip, even with no signal.",

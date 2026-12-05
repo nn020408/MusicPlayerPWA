@@ -5,7 +5,7 @@ import { el } from "../core/dom.js";
 import { isNative } from "../core/platform.js";
 import { formatTime } from "../core/text.js";
 import { findOnlineArtwork } from "../data/artwork.js";
-import { getThumbnailUrl } from "../data/graph.js";
+import { forgetThumbnailUrl, getThumbnailUrl } from "../data/graph.js";
 import { libraryArtistFor } from "../data/library.js";
 import { audioEl, currentTrack, cycleRepeat, getUpcomingTracks, player, playNext, playPause, playPrevious, seekTo, toggleShuffle } from "../player/player.js";
 import { openAddToPlaylistModal } from "./addToPlaylist.js";
@@ -30,14 +30,37 @@ import { openUpNextView } from "./upNext.js";
 // thumbnails don't allow CORS, so they stay in the normal mode.
 const isOnlineCover = (url) => /mzstatic\.com/.test(url);
 
-function setCorsMode(img, url) {
-  if (isOnlineCover(url)) img.crossOrigin = "anonymous";
+function setCorsMode(img, cors) {
+  if (cors) img.crossOrigin = "anonymous";
   else img.removeAttribute("crossorigin");
 }
 
-function applyRealArt(url) {
-  setCorsMode(el.miniArt, url);
-  setCorsMode(el.fullArt, url);
+// The notification and lock screen get the same cover as the app. Covers from
+// OneDrive reach them directly (the phone side downloads those itself); a
+// cover the app found on its own -- online, or inside the song file -- is
+// handed over here, shrunk to 512px. Readable images only (blob: or CORS).
+const COVER_HANDOFF_SIZE = 512;
+let handoffCanvas = null;
+
+function sendCoverToNotification(itemId, img) {
+  const p = isNative() && window.Capacitor.Plugins && window.Capacitor.Plugins.NativePlayer;
+  if (!p || !p.setArtwork || !img.naturalWidth) return;
+  try {
+    const scale = Math.min(1, COVER_HANDOFF_SIZE / Math.max(img.naturalWidth, img.naturalHeight));
+    if (!handoffCanvas) handoffCanvas = document.createElement("canvas");
+    handoffCanvas.width = Math.round(img.naturalWidth * scale);
+    handoffCanvas.height = Math.round(img.naturalHeight * scale);
+    handoffCanvas.getContext("2d").drawImage(img, 0, 0, handoffCanvas.width, handoffCanvas.height);
+    const data = handoffCanvas.toDataURL("image/jpeg", 0.85).split(",")[1];
+    if (data) p.setArtwork({ itemId, data }).catch(() => {});
+  } catch {
+    // Not readable after all: the notification keeps what it has.
+  }
+}
+
+function applyRealArt(url, cors = isOnlineCover(url)) {
+  setCorsMode(el.miniArt, cors);
+  setCorsMode(el.fullArt, cors);
   el.miniArt.src = url;
   el.miniArt.classList.remove("hidden");
   el.miniArtFallback.classList.add("hidden");
@@ -83,14 +106,44 @@ function pulseArtSwap(el) {
 // <img> right away (as before) showed an empty dark box for however long the
 // download took, which is the "album art goes black while loading" report;
 // the colorful placeholder now stays up until the real picture is ready.
-function showArtWhenLoaded(url, item) {
+//
+// If a cover doesn't load: an online cover is tried again without CORS (shown,
+// just without its color), and a OneDrive cover once more with a fresh link
+// (its link may have expired -- see getThumbnailUrl).
+function showArtWhenLoaded(url, item, { cors = isOnlineCover(url), retried = false } = {}) {
   const probe = new Image();
-  setCorsMode(probe, url);
+  setCorsMode(probe, cors);
   probe.onload = () => {
     if (currentTrack() !== item) return;
-    applyRealArt(url);
-    // The file's own picture or an online cover; OneDrive covers are tinted natively.
-    if (url.startsWith("blob:") || isOnlineCover(url)) tintFromImage(item, probe);
+    applyRealArt(url, cors);
+    // The file's own picture or an online cover; OneDrive covers are tinted
+    // natively and already reach the notification.
+    const readable = url.startsWith("blob:") || cors;
+    if (readable) {
+      tintFromImage(item, probe);
+      sendCoverToNotification(item.id, probe);
+    }
+  };
+  probe.onerror = () => {
+    if (currentTrack() !== item) return;
+    if (retried) {
+      // A OneDrive cover whose fresh link failed too. (Never for an online
+      // cover: that lookup would just return the same picture again.)
+      if (!url.startsWith("blob:") && !isOnlineCover(url)) tryOnlineArtFallback(item);
+      return;
+    }
+    if (cors) {
+      showArtWhenLoaded(url, item, { cors: false, retried: true });
+    } else if (!url.startsWith("blob:")) {
+      forgetThumbnailUrl(item.id);
+      getThumbnailUrl(item.id).then((fresh) => {
+        if (currentTrack() !== item) return;
+        if (fresh && fresh !== url) showArtWhenLoaded(fresh, item, { retried: true });
+        else tryOnlineArtFallback(item); // OneDrive lists a cover it can't actually produce
+      });
+    } else {
+      tryOnlineArtFallback(item);
+    }
   };
   probe.src = url;
 }
@@ -112,10 +165,22 @@ function onlineCoverFor(item) {
   return findOnlineArtwork(title, artist);
 }
 
-function preloadCover(id, url) {
+function preloadCover(track, url) {
+  const id = track.id;
   if (!url || preloadedCovers.has(id)) return;
   const img = new Image();
-  setCorsMode(img, url);
+  const online = isOnlineCover(url);
+  setCorsMode(img, online);
+  // An online cover goes to the notification ahead of time too, so it's there
+  // when the song changes even with the screen off (the page is paused then).
+  if (online) img.onload = () => sendCoverToNotification(id, img);
+  // Some songs have a cover listed in OneDrive that OneDrive can't actually
+  // produce: found out here, ahead of time, so the online cover is ready instead.
+  img.onerror = () => {
+    if (preloadedCovers.get(id)?.img !== img) return;
+    preloadedCovers.delete(id);
+    if (!online) onlineCoverFor(track).then((found) => preloadCover(track, found));
+  };
   img.src = url;
   preloadedCovers.set(id, { url, img });
   while (preloadedCovers.size > 6) preloadedCovers.delete(preloadedCovers.keys().next().value);
@@ -125,8 +190,8 @@ function preloadUpcomingCovers() {
   for (const track of getUpcomingTracks(2)) {
     if (preloadedCovers.has(track.id)) continue;
     getThumbnailUrl(track.id).then((url) => {
-      if (url) preloadCover(track.id, url);
-      else onlineCoverFor(track).then((online) => preloadCover(track.id, online));
+      if (url) preloadCover(track, url);
+      else onlineCoverFor(track).then((online) => preloadCover(track, online));
     });
   }
 }
@@ -222,11 +287,14 @@ player.onTrackChange = (item) => {
 
   getThumbnailUrl(item.id).then((url) => {
     if (currentTrack() !== item) return;
-    if (!url) {
-      const preloaded = preloadedCovers.get(item.id);
-      if (preloaded) showArtWhenLoaded(preloaded.url, item); // online cover found ahead of time
+    // An online cover found ahead of time: this song has no cover in OneDrive,
+    // or OneDrive's turned out broken while pre-loading. Shown right away.
+    const preloaded = preloadedCovers.get(item.id);
+    if (preloaded && (!url || isOnlineCover(preloaded.url))) {
+      showArtWhenLoaded(preloaded.url, item);
       return;
     }
+    if (!url) return;
     showArtWhenLoaded(url, item);
 
     // Also show the art on the lock-screen/notification media controls.

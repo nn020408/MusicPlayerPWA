@@ -158,18 +158,33 @@ export async function getDownloadUrl(item, options) {
 // The cache stores the in-flight PROMISE, not just the resolved value — so if
 // playCurrent() and the track-change UI both ask for the same track's art at
 // nearly the same time, they share one network request instead of firing two.
-const thumbnailCache = new Map();
+//
+// OneDrive's thumbnail links stop working after some hours, and the app can
+// stay open far longer than that -- so a cached link is only reused for
+// THUMBNAIL_LINK_MAX_AGE_MS, then asked for again. (Before, a long session
+// ended up showing no covers at all once every cached link had expired.)
+const THUMBNAIL_LINK_MAX_AGE_MS = 45 * 60 * 1000;
+const thumbnailCache = new Map(); // itemId -> { promise, at }
+
+// A cover link that didn't load (expired early, or broken): the next ask
+// gets a fresh one.
+export function forgetThumbnailUrl(itemId) {
+  thumbnailCache.delete(itemId);
+}
 
 export function getThumbnailUrl(itemId) {
-  if (thumbnailCache.has(itemId)) return thumbnailCache.get(itemId);
+  const cached = thumbnailCache.get(itemId);
+  if (cached && Date.now() - cached.at < THUMBNAIL_LINK_MAX_AGE_MS) return cached.promise;
   const promise = (async () => {
     try {
       const data = await graphGet(`/me/drive/items/${itemId}/thumbnails`);
       const set = data.value && data.value[0];
-      // "medium" is plenty for both the 44px mini-player icon and the ~340px
-      // full-player art — "large" can be a much bigger download (OneDrive's
-      // large thumbnails are often 800px+) for no visible benefit here.
-      const pick = set && (set.medium || set.small || set.large);
+      // "large" (up to 800px): the full player's cover fills most of the
+      // screen width, and "medium" (176px) stretched that far looked soft.
+      // One picture serves both players; the next songs' covers are
+      // downloaded ahead of time (playerUI.js), so the bigger file doesn't
+      // make covers appear any later.
+      const pick = set && (set.large || set.medium || set.small);
       return (pick && pick.url) || null;
     } catch (err) {
       // A failed lookup (no signal) isn't remembered as "no cover": it's
@@ -178,6 +193,6 @@ export function getThumbnailUrl(itemId) {
       return null;
     }
   })();
-  thumbnailCache.set(itemId, promise);
+  thumbnailCache.set(itemId, { promise, at: Date.now() });
   return promise;
 }
