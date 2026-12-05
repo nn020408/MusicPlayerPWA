@@ -87,7 +87,7 @@
     <!-- Search overlay -->
     <div id="search-overlay" class="overlay hidden">
       <div class="overlay-header search-header">
-        <input id="search-input" type="text" placeholder="Search songs or artists…" />
+        <div class="search-field"><svg class="search-field-icon" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><circle cx="10.5" cy="10.5" r="6.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="m15.5 15.5 5 5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><input id="search-input" type="text" placeholder="Search songs or artists…" /></div>
         <button id="search-close-btn" class="text-btn">Cancel</button>
       </div>
       <div id="search-results" class="file-list"></div>
@@ -117,27 +117,27 @@
       <div class="settings-body">
         <div id="settings-category-list" class="file-list">
           <div class="row settings-category-row" id="settings-library-btn">
-            <span class="row-icon">📁</span>
+            <span class="row-icon"><svg class="icon-svg" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M3 7.5A1.5 1.5 0 0 1 4.5 6h4.6l2 2.2h8.4A1.5 1.5 0 0 1 21 9.7v8.8a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18.5Z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
             <span class="row-name">Library</span>
             <span class="row-chevron">›</span>
           </div>
           <div class="row settings-category-row" id="settings-appearance-btn">
-            <span class="row-icon">🎨</span>
+            <span class="row-icon"><svg class="icon-svg" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.6-.8 1.6-1.6 0-.9-.7-1.3-.7-2.1 0-.9.7-1.6 1.6-1.6H17a4 4 0 0 0 4-4C21 6.6 17 3 12 3Z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="7.5" cy="11" r="1.3" fill="currentColor"/><circle cx="10.5" cy="7.3" r="1.3" fill="currentColor"/><circle cx="15" cy="7.8" r="1.3" fill="currentColor"/></svg></span>
             <span class="row-name">Appearance</span>
             <span class="row-chevron">›</span>
           </div>
           <div class="row settings-category-row" id="settings-backup-btn">
-            <span class="row-icon">💾</span>
+            <span class="row-icon"><svg class="icon-svg" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M12 4v11m0 0-4-4m4 4 4-4M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
             <span class="row-name">Backup &amp; Restore</span>
             <span class="row-chevron">›</span>
           </div>
           <div class="row settings-category-row" id="settings-help-btn">
-            <span class="row-icon">❓</span>
+            <span class="row-icon"><svg class="icon-svg" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M9.6 9.4a2.5 2.5 0 1 1 3.4 2.4c-.6.3-1 .8-1 1.5v.6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="12" cy="17" r="1.1" fill="currentColor"/></svg></span>
             <span class="row-name">Help</span>
             <span class="row-chevron">›</span>
           </div>
           <div class="row settings-category-row" id="settings-account-btn">
-            <span class="row-icon">👤</span>
+            <span class="row-icon"><svg class="icon-svg" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><circle cx="12" cy="8" r="4" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 20c1.5-3.5 4.5-5 8-5s6.5 1.5 8 5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
             <span class="row-name">Account</span>
             <span class="row-chevron">›</span>
           </div>
@@ -225,7 +225,7 @@
         <h2>Error log</h2>
         <div class="top-bar-actions">
           <button id="error-log-copy-btn" class="icon-btn small" title="Copy log">📋</button>
-          <button id="error-log-clear-btn" class="icon-btn small" title="Clear log">🗑️</button>
+          <button id="error-log-clear-btn" class="icon-btn top-icon" title="Clear log"><svg class="icon-svg" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M4 7h16M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2m-9 0 1 13a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-13M10 11v6M14 11v6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
         </div>
       </div>
       <div id="error-log-list" class="file-list"></div>
@@ -237,8 +237,8 @@
         <button id="detail-back-btn" class="text-btn">‹ Back</button>
         <h2 id="detail-title">—</h2>
         <div id="detail-header-actions" class="top-bar-actions hidden">
-          <button id="detail-play-btn" class="icon-btn small" title="Play all">▶️</button>
-          <button id="detail-shuffle-btn" class="icon-btn small" title="Shuffle play">🔀</button>
+          <button id="detail-play-btn" class="icon-btn detail-play" title="Play all"><svg class="icon-svg" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M8 5.2v13.6a.8.8 0 0 0 1.2.7l10.6-6.8a.8.8 0 0 0 0-1.4L9.2 4.5a.8.8 0 0 0-1.2.7Z" fill="currentColor"/></svg></button>
+          <button id="detail-shuffle-btn" class="icon-btn top-icon" title="Shuffle play"><svg class="icon-svg" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M16 4h4v4M4 20 20 4M20 16v4h-4M14.5 14.5 20 20M4 4l5 5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
         </div>
       </div>
       <div id="detail-list" class="file-list"></div>
@@ -250,9 +250,9 @@
     <div id="select-action-bar" class="select-bar hidden">
       <div id="select-count-label" class="select-count">0 selected</div>
       <div class="select-bar-actions">
-        <button id="select-add-playlist-btn" class="secondary-btn">➕ Playlist</button>
-        <button id="select-add-queue-btn" class="secondary-btn">➕ Queue</button>
-        <button id="select-shuffle-btn" class="primary-btn">🔀 Shuffle Play</button>
+        <button id="select-add-playlist-btn" class="secondary-btn"><svg class="btn-icon" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M3 6h12M3 12h12M3 18h7" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M18 13v8M14 17h8" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Playlist</button>
+        <button id="select-add-queue-btn" class="secondary-btn"><svg class="btn-icon" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Queue</button>
+        <button id="select-shuffle-btn" class="primary-btn"><svg class="btn-icon" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M16 4h4v4M4 20 20 4M20 16v4h-4M14.5 14.5 20 20M4 4l5 5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Shuffle</button>
       </div>
     </div>
 
@@ -507,36 +507,36 @@
 
   <!-- Folder actions modal (3-dot menu on a folder row) -->
   <div id="folder-actions-modal" class="modal hidden">
-    <div class="modal-box">
-      <h3 id="folder-actions-title">Folder</h3>
-      <button id="folder-play-btn" class="secondary-btn">▶ Play this folder (incl. subfolders)</button>
-      <button id="folder-add-queue-btn" class="secondary-btn">➕ Add to queue</button>
-      <button id="folder-add-playlist-btn" class="secondary-btn">➕ Add all songs to playlist</button>
-      <button id="folder-actions-cancel-btn" class="text-btn">Cancel</button>
+    <div class="modal-box sheet-box">
+      <h3 id="folder-actions-title" class="sheet-title">Folder</h3>
+      <button id="folder-play-btn" class="more-row"><svg class="more-icon" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M8 5.2v13.6a.8.8 0 0 0 1.2.7l10.6-6.8a.8.8 0 0 0 0-1.4L9.2 4.5a.8.8 0 0 0-1.2.7Z" fill="currentColor"/></svg><span class="more-label">Play this folder (including subfolders)</span></button>
+      <button id="folder-add-queue-btn" class="more-row"><svg class="more-icon" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="more-label">Add to queue</span></button>
+      <button id="folder-add-playlist-btn" class="more-row"><svg class="more-icon" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M3 6h12M3 12h12M3 18h7" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M18 13v8M14 17h8" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="more-label">Add all songs to playlist</span></button>
+      <button id="folder-actions-cancel-btn" class="more-dismiss">Cancel</button>
     </div>
   </div>
 
   <!-- Playlist actions modal (3-dot menu on a playlist row) -->
   <div id="playlist-actions-modal" class="modal hidden">
-    <div class="modal-box">
-      <h3 id="playlist-actions-title">Playlist</h3>
-      <button id="playlist-rename-btn" class="secondary-btn">✏️ Rename</button>
+    <div class="modal-box sheet-box">
+      <h3 id="playlist-actions-title" class="sheet-title">Playlist</h3>
+      <button id="playlist-rename-btn" class="more-row"><svg class="more-icon" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M4 20h4L19 9l-4-4L4 16v4ZM14 6l4 4" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="more-label">Rename</span></button>
       <!-- Favorites shows Clear instead of Delete (see openPlaylistActionsModal). -->
-      <button id="playlist-clear-btn" class="secondary-btn danger hidden">🧹 Clear all songs</button>
-      <button id="playlist-delete-btn" class="secondary-btn danger">🗑 Delete</button>
-      <button id="playlist-actions-cancel-btn" class="text-btn">Cancel</button>
+      <button id="playlist-clear-btn" class="more-row more-danger hidden"><svg class="more-icon" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M8 12h8" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="more-label">Clear all songs</span></button>
+      <button id="playlist-delete-btn" class="more-row more-danger"><svg class="more-icon" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M4 7h16M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2m-9 0 1 13a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-13M10 11v6M14 11v6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="more-label">Delete</span></button>
+      <button id="playlist-actions-cancel-btn" class="more-dismiss">Cancel</button>
     </div>
   </div>
 
   <!-- Track actions modal (3-dot menu on a song row) -->
   <div id="track-actions-modal" class="modal hidden">
-    <div class="modal-box">
-      <h3 id="track-actions-title">Song</h3>
-      <button id="track-add-playlist-btn" class="secondary-btn">➕ Add to playlist</button>
+    <div class="modal-box sheet-box">
+      <h3 id="track-actions-title" class="sheet-title">Song</h3>
+      <button id="track-add-playlist-btn" class="more-row"><svg class="more-icon" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M3 6h12M3 12h12M3 18h7" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M18 13v8M14 17h8" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="more-label">Add to playlist</span></button>
       <!-- Only shown when opened from inside a playlist's own song list (see openTrackActionsModal). -->
-      <button id="track-remove-playlist-btn" class="secondary-btn hidden">➖ Remove from this playlist</button>
-      <button id="track-delete-btn" class="secondary-btn danger">🗑 Delete from OneDrive</button>
-      <button id="track-actions-cancel-btn" class="text-btn">Cancel</button>
+      <button id="track-remove-playlist-btn" class="more-row hidden"><svg class="more-icon" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M5 12h14" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="more-label">Remove from this playlist</span></button>
+      <button id="track-delete-btn" class="more-row more-danger"><svg class="more-icon" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M4 7h16M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2m-9 0 1 13a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-13M10 11v6M14 11v6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="more-label">Delete from OneDrive</span></button>
+      <button id="track-actions-cancel-btn" class="more-dismiss">Cancel</button>
     </div>
   </div>
 
@@ -550,7 +550,7 @@
       <p id="delete-confirm-message"></p>
       <p>Type <strong id="delete-confirm-code"></strong> to confirm:</p>
       <input id="delete-confirm-input" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="2" autocomplete="off" placeholder="00" />
-      <button id="delete-confirm-btn" class="secondary-btn danger" disabled>🗑 Delete from OneDrive</button>
+      <button id="delete-confirm-btn" class="secondary-btn danger" disabled>Delete from OneDrive</button>
       <button id="delete-confirm-cancel-btn" class="text-btn">Cancel</button>
     </div>
   </div>

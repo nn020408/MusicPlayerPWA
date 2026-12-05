@@ -4,6 +4,7 @@ import { el } from "../core/dom.js";
 import { escapeHtml } from "../core/text.js";
 import { libraryArtistFor } from "../data/library.js";
 import { currentTrack } from "../player/player.js";
+import { NOTE_ROW_SVG } from "./icons.js";
 import { libraryEvents } from "./libraryWork.js";
 import { enterSelectMode, selectedItems, selectKey, selectMode, setupLongPress, toggleItemSelection } from "./select.js";
 
@@ -13,7 +14,7 @@ import { enterSelectMode, selectedItems, selectKey, selectMode, setupLongPress, 
 // showing a placeholder on every row.
 export const EQUALIZER_ICON = `<span class="row-icon playing"><span class="bar"></span><span class="bar"></span><span class="bar"></span></span>`;
 
-const NOTE_ICON = `<span class="row-icon">🎵</span>`;
+const NOTE_ICON = `<span class="row-icon note-icon">${NOTE_ROW_SVG}</span>`;
 
 const SPINNER_ICON = `<span class="row-icon"><span class="spinner row-spinner"></span></span>`;
 

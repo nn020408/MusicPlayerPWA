@@ -5,6 +5,34 @@
 // the user about, skip ones that are purely internal.
 export const CHANGELOG = [
   {
+    version: "v205",
+    items: [
+      "The full player now takes on the same cover color as the mini player, so the two always match.",
+    ],
+  },
+  {
+    version: "v204",
+    items: [
+      "The mini player's background now takes on the color of the song's cover and fades to the next song's color as you skip.",
+    ],
+  },
+  {
+    version: "v203",
+    items: [
+      "New Amazon Music theme (Settings > Appearance): near-black with Amazon's bright cyan.",
+      "Flat microphone icon for Artists in Find.",
+    ],
+  },
+  {
+    version: "v202",
+    items: [
+      "Flat icons everywhere: folders, songs, settings, playlist and artist screens, and the multi-select bar.",
+      "The folder, playlist and song menus now open as the same bottom sheet as the player's ⋯ menu.",
+      "New rounded search field in Find, and bolder screen titles.",
+      "When a song is loading, the progress bar and times now start from 0:00 instead of showing the previous song's position.",
+    ],
+  },
+  {
     version: "v201",
     items: [
       "Song titles too long to fit now scroll slowly in the player and mini player so you can read the whole name.",

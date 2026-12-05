@@ -7,6 +7,7 @@ import { getArtists, searchArtists, searchLibrary, songsByArtistKey } from "../d
 import { indexCounts, isIndexing } from "../data/indexer.js";
 import { playCurrent, setQueue } from "../player/player.js";
 import { ensureLibraryLoaded, indexState, kickOffIndexing, libraryEvents, libraryLoaded } from "./libraryWork.js";
+import { MIC_ROW_SVG } from "./icons.js";
 import { trackRow } from "./trackRow.js";
 import { openDetailList } from "./detailOverlay.js";
 import { openTrackActionsModal } from "./trackActions.js";
@@ -79,7 +80,7 @@ libraryEvents.on("reset", () => {
 
 function artistRowHtml(a) {
   return `<div class="row" data-artist-key="${encodeURIComponent(a.key)}">
-    <span class="row-icon">🎤</span>
+    <span class="row-icon note-icon">${MIC_ROW_SVG}</span>
     <div class="row-text"><div class="row-name">${escapeHtml(a.name)}</div><div class="row-sub">${a.count} song${a.count === 1 ? "" : "s"}</div></div>
   </div>`;
 }
@@ -90,7 +91,7 @@ function renderSearchHome() {
   const sub = n ? `${n.toLocaleString()} artist${n === 1 ? "" : "s"}` : "Filling in as songs are read";
   el.searchResults.innerHTML = `<div id="index-banner" class="index-banner">${indexBannerHtml()}</div>
     <div class="row" data-act="artists">
-      <span class="row-icon">🎤</span>
+      <span class="row-icon note-icon">${MIC_ROW_SVG}</span>
       <div class="row-text"><div class="row-name">Artists</div><div class="row-sub">${sub}</div></div>
     </div>`;
 }

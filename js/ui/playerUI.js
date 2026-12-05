@@ -9,6 +9,7 @@ import { getThumbnailUrl } from "../data/graph.js";
 import { libraryArtistFor } from "../data/library.js";
 import { audioEl, currentTrack, cycleRepeat, player, playNext, playPause, playPrevious, seekTo, toggleShuffle } from "../player/player.js";
 import { openAddToPlaylistModal } from "./addToPlaylist.js";
+import { tintForTrack, tintFromImage } from "./artTint.js";
 import { refreshFavoriteButton } from "./favoriteButton.js";
 import { deleteTrackWithConfirm } from "./trackActions.js";
 import { paintFallbackArt } from "./fallbackArt.js";
@@ -72,7 +73,9 @@ function pulseArtSwap(el) {
 function showArtWhenLoaded(url, item) {
   const probe = new Image();
   probe.onload = () => {
-    if (currentTrack() === item) applyRealArt(url);
+    if (currentTrack() !== item) return;
+    applyRealArt(url);
+    if (url.startsWith("blob:")) tintFromImage(item, probe); // the file's own picture; OneDrive covers are tinted natively
   };
   probe.src = url;
 }
@@ -129,6 +132,7 @@ player.onTrackChange = (item) => {
   el.fullArt.classList.add("hidden");
   el.fullArtFallback.classList.remove("hidden");
   paintFallbackArt(item);
+  tintForTrack(item);
   setTimeout(() => tryOnlineArtFallback(item), 2500);
 
   getThumbnailUrl(item.id).then((url) => {
@@ -183,6 +187,16 @@ function setLoading(value) {
   if (isLoading === value) return;
   isLoading = value;
   renderPlayButtons();
+  if (value) resetTimeDisplay();
+}
+
+// While a song loads, the bar and times start from 0:00 instead of showing
+// where the previous song was (onTimeUpdate ignores updates until it plays).
+function resetTimeDisplay() {
+  el.fullCurrentTime.textContent = "0:00";
+  el.fullDuration.textContent = "0:00";
+  el.fullSeekBar.value = "0";
+  el.miniProgressFill.style.transform = "scaleX(0)";
 }
 
 // Native Next/Previous load inside native code and never send a "Loading"
@@ -277,6 +291,7 @@ player.onStatus = (message) => {
 };
 
 player.onTimeUpdate = (current, duration) => {
+  if (isLoading) return; // still the previous song's position (see resetTimeDisplay)
   el.fullCurrentTime.textContent = formatTime(current);
   // Time left, counting down (Amazon Music's style), not the total length.
   el.fullDuration.textContent = formatTime(Math.max(0, (duration || 0) - current));

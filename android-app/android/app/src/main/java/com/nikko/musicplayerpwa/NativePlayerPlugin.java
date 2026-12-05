@@ -460,6 +460,48 @@ public class NativePlayerPlugin extends Plugin {
         });
     }
 
+    // A 12x12 shrunk copy of a song's cover for the mini player's color tint
+    // (js/ui/artTint.js) -- the page can't read OneDrive's thumbnail pixels
+    // itself. Runs on the artwork thread after the notification's own fetch
+    // for this song, so it normally reuses that download from the cache.
+    // Resolves with no pixels when the song has no cover.
+    @PluginMethod
+    public void getArtworkPixels(PluginCall call) {
+        String itemId = call.getString("itemId");
+        if (itemId == null || itemId.isEmpty()) {
+            call.resolve(new JSObject());
+            return;
+        }
+        artworkExecutor.execute(() -> {
+            JSObject data = new JSObject();
+            try {
+                byte[] bytes = artworkCache.get(itemId);
+                if (bytes == null) {
+                    bytes = NativeGraphClient.downloadThumbnail(getContext(), itemId);
+                    if (bytes != null) artworkCache.put(itemId, bytes);
+                }
+                if (bytes != null) {
+                    android.graphics.BitmapFactory.Options opts = new android.graphics.BitmapFactory.Options();
+                    opts.inSampleSize = 8;
+                    android.graphics.Bitmap full = android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.length, opts);
+                    if (full != null) {
+                        android.graphics.Bitmap small = android.graphics.Bitmap.createScaledBitmap(full, 12, 12, true);
+                        int[] px = new int[144];
+                        small.getPixels(px, 0, 12, 0, 0, 12, 12);
+                        JSArray pixels = new JSArray();
+                        for (int p : px) pixels.put(p & 0xFFFFFF);
+                        data.put("pixels", pixels);
+                        if (small != full) small.recycle();
+                        full.recycle();
+                    }
+                }
+            } catch (Exception e) {
+                Log.w(TAG, "Couldn't read artwork colors for " + itemId, e);
+            }
+            call.resolve(data);
+        });
+    }
+
     // What the "Audio quality" row shows: the format of the file actually
     // playing, read from the player (OneDrive has one version per song, so
     // there's nothing to choose -- this only reports what it is).

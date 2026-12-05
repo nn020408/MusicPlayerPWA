@@ -7,6 +7,7 @@ import { listFolder, retryWithBackoff } from "../data/graph.js";
 import { DEFAULT_FOLDER_KEY } from "../data/library.js";
 import { ensureLibraryLoaded, markLibraryStale } from "./libraryWork.js";
 import { openMainFolderView } from "./folderView.js";
+import { FOLDER_ROW_SVG } from "./icons.js";
 
 let fpStack = [{ id: "root", name: "OneDrive" }];
 
@@ -50,7 +51,7 @@ async function loadFpFolder(folderId) {
     folders.forEach((folder) => {
       const row = document.createElement("div");
       row.className = "row folder-row";
-      row.innerHTML = `<span class="row-icon">📁</span><span class="row-name">${escapeHtml(folder.name)}</span>`;
+      row.innerHTML = `<span class="row-icon folder-icon">${FOLDER_ROW_SVG}</span><span class="row-name">${escapeHtml(folder.name)}</span>`;
       row.addEventListener("click", () => {
         fpStack.push({ id: folder.id, name: folder.name });
         loadFpFolder(folder.id);

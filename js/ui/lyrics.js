@@ -82,7 +82,7 @@ function renderLyricsPanel(lyrics) {
   activeLyricsLineIndex = -1;
   el.lyricsPanel.innerHTML = "";
   if (lyrics.instrumental) {
-    el.lyricsPanel.innerHTML = `<p class="status-msg lyrics-empty">🎧 This track is instrumental — no lyrics.</p>`;
+    el.lyricsPanel.innerHTML = `<p class="status-msg lyrics-empty">This track is instrumental — no lyrics.</p>`;
     return;
   }
   if (lyrics.synced && lyrics.synced.length) {

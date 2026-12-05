@@ -8,6 +8,7 @@ import { setIndexPriorityFolder } from "../data/indexer.js";
 import { playCurrent, setQueue } from "../player/player.js";
 import { currentFolder, currentTracks, folderStack, pushFolder, replaceFolderStack, setListing, truncateFolderStack } from "../state/browse.js";
 import { enterSelectMode, exitSelectMode, selectMode, setupLongPress, toggleItemSelection } from "./select.js";
+import { FOLDER_ROW_SVG } from "./icons.js";
 import { trackRow } from "./trackRow.js";
 import { openFolderActionsModal } from "./folderActions.js";
 import { openTrackActionsModal } from "./trackActions.js";
@@ -63,7 +64,7 @@ async function openFolder(folderId, pushToStack, folderName) {
       row.className = "row folder-row";
       row.innerHTML = `
         <span class="row-lead">
-          <span class="row-icon">📁</span>
+          <span class="row-icon folder-icon">${FOLDER_ROW_SVG}</span>
           <span class="select-check"><span class="circle">✓</span></span>
         </span>
         <span class="row-name">${escapeHtml(folder.name)}</span>

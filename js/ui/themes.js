@@ -12,6 +12,7 @@ const THEME_KEY = "colorTheme";
 const THEMES = [
   { id: "midnight", name: "Midnight", bg: "#121212", accent: "#1db954" },
   { id: "dark", name: "Dark", bg: "#000000", accent: "#1db954" },
+  { id: "amazon", name: "Amazon Music", bg: "#050505", accent: "#25d1da" },
   { id: "daylight", name: "Daylight", bg: "#f6f7f8", accent: "#0f6b35" },
 ];
 
