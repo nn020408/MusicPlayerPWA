@@ -248,6 +248,7 @@
 
     <!-- Mini player -->
     <footer id="now-playing-bar" class="now-playing hidden">
+      <div class="np-progress"><span id="mini-progress-fill"></span></div>
       <div class="np-art">
         <img id="mini-art" class="hidden" alt="" />
         <span id="mini-art-fallback">🎵</span>
@@ -257,9 +258,9 @@
         <div id="now-playing-artist" class="np-artist">—</div>
       </div>
       <div class="np-controls">
-        <button id="mini-prev-btn" class="icon-btn">⏮</button>
-        <button id="mini-play-pause-btn" class="icon-btn">▶</button>
-        <button id="mini-next-btn" class="icon-btn">⏭</button>
+        <button id="mini-prev-btn" class="icon-btn" title="Previous"></button>
+        <button id="mini-play-pause-btn" class="icon-btn" title="Play/Pause"></button>
+        <button id="mini-next-btn" class="icon-btn" title="Next"></button>
       </div>
     </footer>
 
@@ -330,13 +331,11 @@
   <!-- Full-screen Now Playing -->
   <section id="full-player" class="full-player hidden">
     <div class="full-player-header">
-      <button id="full-player-close-btn" class="icon-btn" title="Back to library">
+      <button id="full-player-close-btn" class="icon-btn round-btn" title="Back to library">
         <svg class="icon-svg" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
           <path d="M6 9l6 6 6-6" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
         </svg>
       </button>
-      <span class="full-player-subtitle">Now Playing</span>
-      <span class="full-player-header-spacer"></span>
     </div>
     <div class="full-player-art">
       <img id="full-art" class="hidden" alt="" />
@@ -349,58 +348,55 @@
     <!-- Kept OUTSIDE #lyrics-panel, not inside it -- renderLyricsPanel()
          replaces that whole element's innerHTML every time lyrics (re)load,
          which would wipe out a button living inside it. -->
-    <!-- SVG, not an emoji glyph -- the emoji this replaced ignored icon-active's
-         color change entirely (colored emoji glyphs don't respect CSS `color`),
-         so toggling it had no visible effect even though the underlying state
-         was changing correctly. stroke="currentColor" is what makes icon-active
-         actually show, same as every other icon-btn in this file. -->
     <button id="lyrics-autoscroll-btn" class="icon-btn lyrics-autoscroll-btn icon-active hidden" title="Auto-scroll: on">
       <svg class="icon-svg" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
         <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 1 1 18 0Z" stroke="currentColor" stroke-width="2" stroke-linejoin="round" />
         <circle cx="12" cy="10" r="3" stroke="currentColor" stroke-width="2" />
       </svg>
     </button>
-    <div class="full-player-meta">
-      <h2 id="full-title">—</h2>
-      <p id="full-artist">—</p>
+    <div class="full-player-chips">
+      <button id="lyrics-btn" class="chip" title="Lyrics">Lyrics</button>
     </div>
-    <!-- Spread full-width (left/center/right), between the title and the seek
-         bar — matches Samsung Music's queue/favorite/add row position and
-         spacing, not clustered to one side. -->
-    <div class="full-player-actions-row">
-      <button id="up-next-btn" class="icon-btn" title="Up next">
-        <svg class="icon-svg" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-          <path d="M3 6h13M3 12h13M3 18h7" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
-          <path d="M16 15v-6l5 3-5 3z" fill="currentColor" />
-        </svg>
-      </button>
-      <button id="lyrics-btn" class="icon-btn" title="Lyrics">
-        <svg class="icon-svg" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-          <path d="M12 15a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3Z" stroke="currentColor" stroke-width="2" stroke-linejoin="round" />
-          <path d="M7 11v1a5 5 0 0 0 10 0v-1M12 17v3M9.5 20h5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
-        </svg>
-      </button>
+    <div class="full-player-meta">
+      <div class="full-player-meta-text">
+        <h2 id="full-title">—</h2>
+        <p id="full-artist">—</p>
+      </div>
       <button id="favorite-btn" class="icon-btn favorite-btn" title="Add to Favorites">
         <svg class="icon-svg" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
           <path class="heart-shape" d="M12 20.5s-7.5-4.6-9.3-9.4C1.5 7.8 3.6 4.5 7 4.5c2 0 3.6 1.1 5 2.9 1.4-1.8 3-2.9 5-2.9 3.4 0 5.5 3.3 4.3 6.6-1.8 4.8-9.3 9.4-9.3 9.4Z" stroke="currentColor" stroke-width="2" stroke-linejoin="round" />
         </svg>
       </button>
-      <button id="full-more-btn" class="icon-btn" title="More">
+    </div>
+    <div class="full-player-seek">
+      <input id="full-seek-bar" type="range" min="0" max="1000" value="0" />
+      <div class="seek-times"><span id="full-current-time">0:00</span><span id="full-quality" class="seek-quality"></span><span id="full-duration">0:00</span></div>
+    </div>
+    <div class="full-player-controls">
+      <button id="shuffle-btn" class="icon-btn ctrl" title="Shuffle"></button>
+      <button id="full-prev-btn" class="icon-btn ctrl" title="Previous"></button>
+      <button id="full-play-pause-btn" class="icon-btn ctrl big" title="Play/Pause"></button>
+      <button id="full-next-btn" class="icon-btn ctrl" title="Next"></button>
+      <button id="repeat-btn" class="icon-btn ctrl" title="Repeat"></button>
+    </div>
+    <div class="full-player-actions-row">
+      <button id="up-next-btn" class="icon-btn round-btn" title="Up next">
+        <svg class="icon-svg" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <path d="M3 6h13M3 12h13M3 18h7" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+          <path d="M16 15v-6l5 3-5 3z" fill="currentColor" />
+        </svg>
+      </button>
+      <button id="full-add-btn" class="icon-btn round-btn" title="Add to playlist">
+        <svg class="icon-svg" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M3 6h12M3 12h12M3 18h7" stroke="currentColor" stroke-width="2" stroke-linecap="round" /><path d="M18 13v8M14 17h8" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></svg>
+      </button>
+      <button id="full-eq-btn" class="icon-btn round-btn hidden" title="Equalizer">
+        <svg class="icon-svg" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M4 20V10M9 20V4M14 20v-7M19 20V8" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" /></svg>
+      </button>
+      <button id="full-more-btn" class="icon-btn round-btn" title="More">
         <svg class="icon-svg" viewBox="0 0 24 24" fill="currentColor" xmlns="http://www.w3.org/2000/svg">
           <circle cx="5" cy="12" r="2" /><circle cx="12" cy="12" r="2" /><circle cx="19" cy="12" r="2" />
         </svg>
       </button>
-    </div>
-    <div class="full-player-seek">
-      <input id="full-seek-bar" type="range" min="0" max="1000" value="0" />
-      <div class="seek-times"><span id="full-current-time">0:00</span><span id="full-duration">0:00</span></div>
-    </div>
-    <div class="full-player-controls">
-      <button id="shuffle-btn" class="icon-btn ctrl" title="Shuffle">🔀</button>
-      <button id="full-prev-btn" class="icon-btn ctrl" title="Previous">⏮</button>
-      <button id="full-play-pause-btn" class="icon-btn ctrl big" title="Play/Pause">▶</button>
-      <button id="full-next-btn" class="icon-btn ctrl" title="Next">⏭</button>
-      <button id="repeat-btn" class="icon-btn ctrl" title="Repeat">🔁</button>
     </div>
   </section>
 

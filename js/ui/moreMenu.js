@@ -22,7 +22,7 @@ const FORMAT_NAMES = {
   "audio/x-ms-wma": "WMA",
 };
 
-function describe(info) {
+export function describeAudioInfo(info) {
   if (!info || !info.mimeType) return null;
   const parts = [FORMAT_NAMES[info.mimeType] || info.mimeType.replace(/^audio\//, "").toUpperCase()];
   if (info.bitrate) parts.push(`${Math.round(info.bitrate / 1000)} kbps`);
@@ -35,7 +35,7 @@ async function openMoreMenu() {
   const p = plugin();
   if (!p) return;
   try {
-    const text = describe(await p.getAudioInfo());
+    const text = describeAudioInfo(await p.getAudioInfo());
     el.audioQualityText.textContent = text || "—";
     el.audioQualityRow.classList.toggle("hidden", !text);
   } catch {

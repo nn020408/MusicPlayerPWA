@@ -108,7 +108,9 @@ function closeEqualizer() {
 
 if (plugin()) {
   el.eqBtn.classList.remove("hidden");
-  el.eqBtn.addEventListener("click", openEqualizer);
+  el.eqBtn.addEventListener("click", openEqualizer); // in the ⋯ menu
+  el.fullEqBtn.classList.remove("hidden");
+  el.fullEqBtn.addEventListener("click", openEqualizer); // round button under the controls
   el.eqDoneBtn.addEventListener("click", closeEqualizer);
   el.eqEnabled.addEventListener("change", () => {
     state.enabled = el.eqEnabled.checked;

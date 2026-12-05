@@ -674,29 +674,62 @@ body.settings-open #now-playing-bar { display: none; }
   background: none;
   border: none;
   color: var(--text);
-  font-size: 18px;
-  padding: 6px 8px;
+  font-size: 22px;
+  padding: 8px;
   cursor: pointer;
 }
 #mini-play-pause-btn {
   background: none;
   border: none;
   color: var(--text);
-  font-size: 24px;
-  padding: 6px 8px;
+  font-size: 28px;
+  padding: 8px;
   cursor: pointer;
+}
+/* Thin progress line along the bottom of the mini player. */
+.np-progress {
+  position: absolute;
+  left: 14px;
+  right: 14px;
+  bottom: 0;
+  height: 2px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--text) 15%, transparent);
+  overflow: hidden;
+  pointer-events: none;
+}
+#mini-progress-fill {
+  display: block;
+  height: 100%;
+  background: var(--text);
+  transform: scaleX(0);
+  transform-origin: left;
 }
 
 /* Full-screen player */
 .full-player {
   position: fixed;
   inset: 0;
-  background: linear-gradient(180deg, var(--surface) 0%, var(--bg) 60%);
+  /* One fixed background for every song (no color taken from the cover). */
+  background: linear-gradient(180deg, var(--surface-2) 0%, var(--surface) 35%, var(--bg) 75%);
   z-index: 30;
   display: flex;
   flex-direction: column;
-  padding: 12px 20px 28px;
+  padding: 12px 22px 28px;
 }
+/* Amazon Music-style round icon buttons (close, queue, add, equalizer, ⋯). */
+.icon-btn.round-btn {
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  background: color-mix(in srgb, var(--text) 12%, transparent);
+  color: var(--text);
+}
+.icon-btn.round-btn .icon-svg { width: 24px; height: 24px; }
+.ctrl-svg { width: 1em; height: 1em; display: block; }
 .full-player-header {
   display: flex;
   align-items: center;
@@ -760,16 +793,16 @@ body.settings-open #now-playing-bar { display: none; }
 }
 .full-player-art img,
 .full-player-art .art-box {
-  width: min(78vw, 340px);
-  height: min(78vw, 340px);
-  border-radius: 16px;
+  width: min(74vw, 340px);
+  height: min(74vw, 340px);
+  border-radius: 10px;
   object-fit: cover;
   box-shadow: 0 12px 40px rgba(0, 0, 0, 0.5);
 }
 #full-art-fallback {
-  width: min(78vw, 340px);
-  height: min(78vw, 340px);
-  border-radius: 16px;
+  width: min(74vw, 340px);
+  height: min(74vw, 340px);
+  border-radius: 10px;
   background: var(--surface-2);
   display: flex;
   align-items: center;
@@ -824,53 +857,75 @@ body.settings-open #now-playing-bar { display: none; }
    (re)load and would take a child button down with it. */
 .lyrics-autoscroll-btn {
   position: absolute;
-  top: 64px;
+  top: 78px;
   right: 20px;
   z-index: 1;
   background: var(--surface-2);
   border-radius: 50%;
 }
 
-.full-player-meta { text-align: center; margin-top: 24px; }
-.full-player-meta h2 { font-size: 22px; margin: 0 0 4px; }
-.full-player-meta p { margin: 0; color: var(--text-dim); }
+/* "Lyrics" pill under the cover (Amazon's Lyrics / X-Ray chips). */
+.full-player-chips { display: flex; gap: 12px; margin-top: 22px; }
+.chip {
+  padding: 10px 34px;
+  border: none;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--text) 14%, transparent);
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.chip.icon-active { background: var(--text); color: var(--bg); }
 
-/* Spread left/center/right across the full width (Samsung Music's
-   queue/favorite/add row) — not clustered/left-aligned like a header. */
+/* Title and artist on the left, heart on the right. */
+.full-player-meta { display: flex; align-items: center; gap: 12px; margin-top: 18px; }
+.full-player-meta-text { flex: 1; min-width: 0; }
+.full-player-meta h2 { font-size: 26px; font-weight: 800; margin: 0 0 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.full-player-meta p { margin: 0; font-size: 17px; color: var(--text-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.full-player-meta .favorite-btn .icon-svg { width: 30px; height: 30px; }
+
+/* Round buttons along the bottom (queue, add, equalizer, ⋯). */
 .full-player-actions-row {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  margin-top: 18px;
+  justify-content: space-evenly;
+  margin-top: 22px;
 }
 
-.full-player-seek { margin-top: 24px; }
-#full-seek-bar { width: 100%; accent-color: var(--accent); }
-.seek-times { display: flex; justify-content: space-between; font-size: 12px; color: var(--text-dim); margin-top: 2px; }
+.full-player-seek { margin-top: 18px; }
+#full-seek-bar { width: 100%; accent-color: var(--text); }
+.seek-times { display: flex; justify-content: space-between; align-items: center; font-size: 13px; color: var(--text-dim); margin-top: 2px; }
+.seek-quality { font-size: 13px; letter-spacing: 0.02em; }
 
 .full-player-controls {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-top: 20px;
-  padding: 0 4px;
+  margin-top: 14px;
+  padding: 0 2px;
 }
 .icon-btn.ctrl {
   background: none;
   border: none;
   color: var(--text);
-  font-size: 26px;
+  font-size: 30px;
   cursor: pointer;
-  padding: 8px;
+  padding: 10px;
+  display: grid;
+  place-items: center;
 }
-.icon-btn.ctrl.big { font-size: 46px; }
-/* Note: CSS `color` has no effect on emoji glyphs (they render as fixed-color
-   pictures), so the active state needs a background/border to be visible. */
-.icon-btn.ctrl.active {
-  background: color-mix(in srgb, var(--accent) 22%, transparent);
+/* The big round play/pause in the middle. */
+.icon-btn.ctrl.big {
+  font-size: 40px;
+  width: 84px;
+  height: 84px;
   border-radius: 50%;
-  box-shadow: 0 0 0 2px var(--accent) inset;
+  padding: 0;
+  background: color-mix(in srgb, var(--text) 16%, transparent);
 }
+/* Shuffle / repeat when on. */
+.icon-btn.ctrl.active { color: var(--accent); }
 
 /* Modal */
 .modal {

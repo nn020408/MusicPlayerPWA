@@ -7,7 +7,7 @@ import { addTracksToPlaylist, FAVORITES_PLAYLIST_ID, loadPlaylists } from "../da
 import { getThumbnailUrl } from "../data/graph.js";
 import { openCreatePlaylist } from "./createPlaylist.js";
 import { refreshFavoriteButton } from "./favoriteButton.js";
-import { gradientForName } from "./fallbackArt.js";
+import { FALLBACK_GRADIENT } from "./fallbackArt.js";
 import { showToast } from "./toast.js";
 
 let pendingTracksForPlaylist = [];
@@ -24,7 +24,7 @@ function coverFor(pl) {
     cover.textContent = "♥";
     return cover;
   }
-  cover.style.background = gradientForName(pl.name);
+  cover.style.background = FALLBACK_GRADIENT;
   const ids = pl.tracks.slice(0, 4).map((t) => t.id);
   const useGrid = ids.length === 4;
   (useGrid ? ids : ids.slice(0, 1)).forEach((id) => {

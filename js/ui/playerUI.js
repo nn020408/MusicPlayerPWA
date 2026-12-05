@@ -12,6 +12,8 @@ import { openAddToPlaylistModal } from "./addToPlaylist.js";
 import { refreshFavoriteButton } from "./favoriteButton.js";
 import { deleteTrackWithConfirm } from "./trackActions.js";
 import { paintFallbackArt } from "./fallbackArt.js";
+import { NEXT_ICON, PAUSE_ICON, PLAY_ICON, PREV_ICON, REPEAT_ICON, REPEAT_ONE_ICON, SHUFFLE_ICON } from "./icons.js";
+import { describeAudioInfo } from "./moreMenu.js";
 import { closeLyricsView, lyricsViewActive, provideRealTags, showLyricsForCurrentTrack, startTrackTags, updateActiveLyricsLine } from "./lyrics.js";
 import { hideToast, showToast } from "./toast.js";
 import { clearRowLoading, updateNowPlayingRows } from "./trackRow.js";
@@ -74,10 +76,30 @@ function showArtWhenLoaded(url, item) {
   probe.src = url;
 }
 
+// The file's format under the progress bar ("MP3 · 320 kbps"), like Amazon's
+// "SD" / "Dolby Atmos" label. Asked once per song, after it starts playing
+// (the player only knows the format by then). Native only.
+let qualityShownFor = null;
+
+function refreshQualityLabel() {
+  const track = currentTrack();
+  const p = isNative() && window.Capacitor.Plugins && window.Capacitor.Plugins.NativePlayer;
+  if (!p || !track || qualityShownFor === track.id) return;
+  qualityShownFor = track.id;
+  p.getAudioInfo()
+    .then((info) => {
+      if (currentTrack() === track) el.fullQuality.textContent = describeAudioInfo(info) || "";
+    })
+    .catch(() => {});
+}
+
 player.onTrackChange = (item) => {
   skipTrackArrived();
   clearRowLoading();
   refreshFavoriteButton();
+  qualityShownFor = null;
+  el.fullQuality.textContent = "";
+  el.miniProgressFill.style.transform = "scaleX(0)";
   el.nowPlayingBar.classList.remove("hidden");
   pulseArtSwap(el.npArt);
   pulseArtSwap(el.fullPlayerArt);
@@ -148,7 +170,7 @@ let isLoading = false;
 function renderPlayButtons() {
   for (const btn of [el.miniPlayPauseBtn, el.fullPlayPauseBtn]) {
     if (isLoading) btn.innerHTML = `<span class="spinner btn-spinner"></span>`;
-    else btn.textContent = isPlaying ? "⏸" : "▶";
+    else btn.innerHTML = isPlaying ? PAUSE_ICON : PLAY_ICON;
   }
   // Same loading state on the album art (dimmed, spinner on top), so a skip
   // always visibly shows it's working, whether by button or by swipe.
@@ -204,6 +226,7 @@ player.onPlayStateChange = (playing) => {
     clearTimeout(skipSafetyTimer);
   }
   renderPlayButtons();
+  if (playing) refreshQualityLabel();
   // Drives the equalizer-bar animation (CSS) on every "now playing" row
   // anywhere in the DOM at once — a single toggle here instead of hunting
   // down and re-rendering each row individually whenever play/pause changes.
@@ -256,15 +279,28 @@ player.onTimeUpdate = (current, duration) => {
   el.fullCurrentTime.textContent = formatTime(current);
   // Time left, counting down (Amazon Music's style), not the total length.
   el.fullDuration.textContent = formatTime(Math.max(0, (duration || 0) - current));
-  if (duration > 0) el.fullSeekBar.value = String((current / duration) * 1000);
+  if (duration > 0) {
+    el.fullSeekBar.value = String((current / duration) * 1000);
+    // The mini player's thin progress line (transform only: no layout work).
+    el.miniProgressFill.style.transform = `scaleX(${Math.min(1, current / duration)})`;
+  }
   if (lyricsViewActive) updateActiveLyricsLine(current);
 };
 
 player.onShuffleRepeatChange = (shuffle, repeat) => {
   el.shuffleBtn.classList.toggle("active", shuffle);
   el.repeatBtn.classList.toggle("active", repeat !== "off");
-  el.repeatBtn.textContent = repeat === "one" ? "🔂" : "🔁";
+  el.repeatBtn.innerHTML = repeat === "one" ? REPEAT_ONE_ICON : REPEAT_ICON;
 };
+
+// Fixed icons; play/pause and repeat are drawn by the functions above.
+el.shuffleBtn.innerHTML = SHUFFLE_ICON;
+el.repeatBtn.innerHTML = REPEAT_ICON;
+el.fullPrevBtn.innerHTML = PREV_ICON;
+el.fullNextBtn.innerHTML = NEXT_ICON;
+el.miniPrevBtn.innerHTML = PREV_ICON;
+el.miniNextBtn.innerHTML = NEXT_ICON;
+renderPlayButtons();
 
 // Real tag data read straight from the file (see id3.js) — only fires for
 // whatever's currently playing, so it's safe to just overwrite the display.
@@ -427,10 +463,12 @@ export function closeFullPlayer() {
 
 el.fullPlayerCloseBtn.addEventListener("click", closeFullPlayer);
 
-el.addToPlaylistBtn.addEventListener("click", () => {
+const addCurrentToPlaylist = () => {
   const track = currentTrack();
   if (track) openAddToPlaylistModal(track);
-});
+};
+el.addToPlaylistBtn.addEventListener("click", addCurrentToPlaylist); // in the ⋯ menu
+el.fullAddBtn.addEventListener("click", addCurrentToPlaylist); // round button under the controls
 
 // No background list to refresh here (the full player isn't tied to one) —
 // whichever list led here picks up the removal next time it loads/reloads,

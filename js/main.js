@@ -11,6 +11,7 @@ import { DEFAULT_FOLDER_KEY, LIBRARY_CACHE_KEY, libraryArtistFor, libraryTracks 
 import { ensureFavoritesPlaylist } from "./data/playlists.js";
 import { audioEl, player, repeatMode, resetPlayer, restorePlaybackState, shuffleOn } from "./player/player.js";
 import { paintFallbackArt } from "./ui/fallbackArt.js";
+import { PLAY_ICON } from "./ui/icons.js";
 import { showToast } from "./ui/toast.js";
 import { ensureLibraryLoaded, markLibraryStale } from "./ui/libraryWork.js";
 import { openMainFolderView } from "./ui/folderView.js";
@@ -43,8 +44,8 @@ function showRestoredTrackDisplay(item) {
   el.fullArt.classList.add("hidden");
   el.fullArtFallback.classList.remove("hidden");
   paintFallbackArt(item);
-  el.miniPlayPauseBtn.textContent = "▶";
-  el.fullPlayPauseBtn.textContent = "▶";
+  el.miniPlayPauseBtn.innerHTML = PLAY_ICON;
+  el.fullPlayPauseBtn.innerHTML = PLAY_ICON;
 }
 
 // ---------- Auth / boot ----------

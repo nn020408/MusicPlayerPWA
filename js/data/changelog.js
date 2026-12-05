@@ -5,6 +5,15 @@
 // the user about, skip ones that are purely internal.
 export const CHANGELOG = [
   {
+    version: "v198",
+    items: [
+      "New Amazon Music-style player: round play button, flat icons, a Lyrics button under the cover, title and heart side by side, and round buttons for the queue, add to playlist, equalizer and more.",
+      "The mini player has new icons and a thin progress line.",
+      "The file's quality (for example MP3 · 320 kbps) shows under the progress bar.",
+      "Songs without a cover now all use the same placeholder color.",
+    ],
+  },
+  {
     version: "v197",
     items: [
       "New ⋯ menu in the full player with Add to playlist, Equalizer, the song's audio quality, and Delete.",
