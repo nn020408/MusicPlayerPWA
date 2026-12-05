@@ -681,8 +681,7 @@ public class NativePlayerPlugin extends Plugin {
         call.resolve();
     }
 
-    // Equalizer (see NativeEqualizer). `available` is false until a song has
-    // been loaded once, since the effect attaches to the player's audio session.
+    // Equalizer settings (see NativeEqualizer / EqualizerAudioProcessor).
     @PluginMethod
     public void getEqualizer(PluginCall call) {
         call.resolve(NativeEqualizer.getState(getContext()));

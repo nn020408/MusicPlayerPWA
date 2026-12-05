@@ -9,6 +9,7 @@ import { getThumbnailUrl } from "../data/graph.js";
 import { libraryArtistFor } from "../data/library.js";
 import { audioEl, currentTrack, cycleRepeat, player, playNext, playPause, playPrevious, seekTo, toggleShuffle } from "../player/player.js";
 import { openAddToPlaylistModal } from "./addToPlaylist.js";
+import { refreshFavoriteButton } from "./favoriteButton.js";
 import { deleteTrackWithConfirm } from "./trackActions.js";
 import { paintFallbackArt } from "./fallbackArt.js";
 import { closeLyricsView, lyricsViewActive, provideRealTags, showLyricsForCurrentTrack, startTrackTags, updateActiveLyricsLine } from "./lyrics.js";
@@ -44,7 +45,7 @@ async function tryOnlineArtFallback(item) {
   try {
     const url = await findOnlineArtwork(title, artist);
     if (url && currentTrack() === item) {
-      applyRealArt(url);
+      showArtWhenLoaded(url, item);
     }
   } catch (err) {
     console.error("Online art lookup failed", err);
@@ -61,9 +62,22 @@ function pulseArtSwap(el) {
   el.classList.add("art-swap-in");
 }
 
+// Shows a cover only once its picture has actually downloaded. Unhiding the
+// <img> right away (as before) showed an empty dark box for however long the
+// download took, which is the "album art goes black while loading" report;
+// the colorful placeholder now stays up until the real picture is ready.
+function showArtWhenLoaded(url, item) {
+  const probe = new Image();
+  probe.onload = () => {
+    if (currentTrack() === item) applyRealArt(url);
+  };
+  probe.src = url;
+}
+
 player.onTrackChange = (item) => {
   skipTrackArrived();
   clearRowLoading();
+  refreshFavoriteButton();
   el.nowPlayingBar.classList.remove("hidden");
   pulseArtSwap(el.npArt);
   pulseArtSwap(el.fullPlayerArt);
@@ -96,12 +110,7 @@ player.onTrackChange = (item) => {
 
   getThumbnailUrl(item.id).then((url) => {
     if (!url || currentTrack() !== item) return;
-    el.miniArt.src = url;
-    el.miniArt.classList.remove("hidden");
-    el.miniArtFallback.classList.add("hidden");
-    el.fullArt.src = url;
-    el.fullArt.classList.remove("hidden");
-    el.fullArtFallback.classList.add("hidden");
+    showArtWhenLoaded(url, item);
 
     // Also show the art on the lock-screen/notification media controls.
     if ("mediaSession" in navigator && navigator.mediaSession.metadata) {
@@ -141,6 +150,10 @@ function renderPlayButtons() {
     if (isLoading) btn.innerHTML = `<span class="spinner btn-spinner"></span>`;
     else btn.textContent = isPlaying ? "⏸" : "▶";
   }
+  // Same loading state on the album art (dimmed, spinner on top), so a skip
+  // always visibly shows it's working, whether by button or by swipe.
+  el.npArt.classList.toggle("art-loading", isLoading);
+  el.fullPlayerArt.classList.toggle("art-loading", isLoading);
 }
 
 function setLoading(value) {
@@ -263,14 +276,7 @@ player.onRealTags = (tags) => {
     el.nowPlayingArtist.textContent = tags.artist;
     el.fullArtist.textContent = tags.artist;
   }
-  if (tags.pictureUrl) {
-    el.miniArt.src = tags.pictureUrl;
-    el.miniArt.classList.remove("hidden");
-    el.miniArtFallback.classList.add("hidden");
-    el.fullArt.src = tags.pictureUrl;
-    el.fullArt.classList.remove("hidden");
-    el.fullArtFallback.classList.add("hidden");
-  }
+  if (tags.pictureUrl) showArtWhenLoaded(tags.pictureUrl, currentTrack());
 
   // player.js only guarantees this fires for whatever's still current, so
   // it's safe to trust currentTrack() here (see the guard in playCurrent).
@@ -280,6 +286,22 @@ player.onRealTags = (tags) => {
 // Restarts the CSS press animation even on rapid repeat taps (removing then
 // re-adding the class in the same tick wouldn't retrigger it — the reflow
 // forces the browser to notice).
+// Swipes go through these so they get exactly what the buttons get: the
+// button's press animation, the loading spinner, then the skip itself.
+export function skipForward() {
+  pulsePress(el.miniNextBtn);
+  pulsePress(el.fullNextBtn);
+  markSkipLoading();
+  playNext();
+}
+
+export function skipBack() {
+  pulsePress(el.miniPrevBtn);
+  pulsePress(el.fullPrevBtn);
+  markSkipLoading();
+  playPrevious();
+}
+
 function pulsePress(button) {
   button.classList.remove("btn-pressed");
   void button.offsetWidth;
@@ -391,6 +413,7 @@ el.repeatBtn.addEventListener("click", cycleRepeat);
 
 export function openFullPlayer() {
   if (!currentTrack()) return;
+  refreshFavoriteButton(); // Favorites may have changed from a playlist screen since
   el.fullPlayer.classList.remove("hidden");
 }
 

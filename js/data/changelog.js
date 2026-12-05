@@ -5,6 +5,25 @@
 // the user about, skip ones that are purely internal.
 export const CHANGELOG = [
   {
+    version: "v196",
+    items: [
+      "Fixed the equalizer silencing the music on Bluetooth speakers, earbuds and cars. The equalizer now works the same on every output, and your settings are kept.",
+    ],
+  },
+  {
+    version: "v195",
+    items: [
+      "New heart button in the full player: tap it to add the song to Favorites, tap again to remove it.",
+    ],
+  },
+  {
+    version: "v194",
+    items: [
+      "Swiping songs now looks the same as the buttons: the cover follows your finger and slides away, and a spinner on the cover shows the next song loading.",
+      "Fixed the album art going black while a cover was still downloading; the colored placeholder now stays until the picture is ready.",
+    ],
+  },
+  {
     version: "v193",
     items: [
       "New equalizer in the full player, next to the queue, lyrics and add buttons: presets plus a slider for each band. Your settings are remembered.",

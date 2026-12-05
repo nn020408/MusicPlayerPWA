@@ -3,6 +3,7 @@
 import { el } from "../core/dom.js";
 import { escapeHtml } from "../core/text.js";
 import { addTracksToPlaylist, createPlaylist, FAVORITES_PLAYLIST_ID, loadPlaylists } from "../data/playlists.js";
+import { refreshFavoriteButton } from "./favoriteButton.js";
 import { showToast } from "./toast.js";
 
 let pendingTracksForPlaylist = [];
@@ -24,6 +25,7 @@ export function openAddToPlaylistModal(trackOrTracks) {
       const added = addTracksToPlaylist(pl.id, pendingTracksForPlaylist);
       el.addPlaylistModal.classList.add("hidden");
       showToast(added === 1 ? `Added to "${pl.name}"` : `Added ${added} songs to "${pl.name}"`);
+      if (pl.id === FAVORITES_PLAYLIST_ID) refreshFavoriteButton(); // keeps the full player's heart in step
     });
     el.addPlaylistList.appendChild(row);
   });

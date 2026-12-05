@@ -25,8 +25,11 @@ import androidx.media3.common.C;
 import androidx.media3.common.MediaMetadata;
 import androidx.media3.common.PlaybackException;
 import androidx.media3.common.Player;
+import androidx.media3.common.audio.AudioProcessor;
+import androidx.media3.exoplayer.DefaultRenderersFactory;
 import androidx.media3.exoplayer.ExoPlayer;
-import androidx.media3.exoplayer.analytics.AnalyticsListener;
+import androidx.media3.exoplayer.audio.AudioSink;
+import androidx.media3.exoplayer.audio.DefaultAudioSink;
 import androidx.media3.session.MediaSession;
 import androidx.media3.session.MediaSessionService;
 import androidx.media3.session.MediaStyleNotificationHelper;
@@ -74,7 +77,20 @@ public class PlaybackService extends MediaSessionService {
     public void onCreate() {
         super.onCreate();
         instance = this;
-        player = new ExoPlayer.Builder(this)
+        // The equalizer runs inside the player's own audio pipeline (see
+        // EqualizerAudioProcessor), so it's added where the audio output is built.
+        EqualizerAudioProcessor equalizer = NativeEqualizer.processor(this);
+        DefaultRenderersFactory renderersFactory = new DefaultRenderersFactory(this) {
+            @Override
+            protected AudioSink buildAudioSink(Context context, boolean enableFloatOutput, boolean enableAudioTrackPlaybackParams) {
+                return new DefaultAudioSink.Builder(context)
+                        .setEnableFloatOutput(enableFloatOutput)
+                        .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
+                        .setAudioProcessors(new AudioProcessor[]{equalizer})
+                        .build();
+            }
+        };
+        player = new ExoPlayer.Builder(this, renderersFactory)
                 // Explicit rather than relying on ExoPlayer's own defaults —
                 // USAGE_MEDIA/CONTENT_TYPE_MUSIC (not the unknown/movie-ish
                 // default) is what correctly identifies this to Android as
@@ -100,15 +116,6 @@ public class PlaybackService extends MediaSessionService {
                 // the phone's own speaker.
                 .setHandleAudioBecomingNoisy(true)
                 .build();
-        // Equalizer follows the player's audio session (and a new one, if
-        // ExoPlayer ever switches) -- see NativeEqualizer.
-        NativeEqualizer.attach(this, player.getAudioSessionId());
-        player.addAnalyticsListener(new AnalyticsListener() {
-            @Override
-            public void onAudioSessionIdChanged(AnalyticsListener.EventTime eventTime, int audioSessionId) {
-                NativeEqualizer.attach(PlaybackService.this, audioSessionId);
-            }
-        });
         // The session is given a QueueAwarePlayer wrapper, not the raw
         // ExoPlayer directly, so hardware/notification Next/Previous
         // actually reach JS's real queue instead of silently no-op'ing
@@ -291,7 +298,6 @@ public class PlaybackService extends MediaSessionService {
             mediaSession.release();
             mediaSession = null;
         }
-        NativeEqualizer.release();
         if (player != null) {
             player.release();
             player = null;

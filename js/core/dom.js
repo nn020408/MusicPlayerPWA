@@ -122,6 +122,7 @@ export const el = {
   upNextBtn: document.getElementById("up-next-btn"),
   addToPlaylistBtn: document.getElementById("add-to-playlist-btn"),
   lyricsBtn: document.getElementById("lyrics-btn"),
+  favoriteBtn: document.getElementById("favorite-btn"),
   eqBtn: document.getElementById("eq-btn"),
   eqModal: document.getElementById("eq-modal"),
   eqEnabled: document.getElementById("eq-enabled"),

@@ -728,6 +728,29 @@ body.settings-open #now-playing-bar { display: none; }
 }
 .art-swap-in { animation: art-swap 260ms ease-out; }
 
+/* Loading state on the album art while a song loads (playerUI.js toggles
+   .art-loading together with the play button's spinner): the art dims and a
+   spinner sits on top of it, instead of a still or empty-looking cover. */
+.np-art, .full-player-art { position: relative; }
+.np-art > img, .np-art > #mini-art-fallback,
+.full-player-art > img, .full-player-art > #full-art-fallback { transition: opacity 0.2s ease; }
+.art-loading > img, .art-loading > #mini-art-fallback, .art-loading > #full-art-fallback { opacity: 0.45; }
+.art-loading::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 22px;
+  height: 22px;
+  margin: -11px 0 0 -11px;
+  border: 2.5px solid rgba(255, 255, 255, 0.35);
+  border-top-color: #ffffff;
+  border-radius: 50%;
+  animation: spin 0.7s linear infinite;
+  pointer-events: none;
+}
+.full-player-art.art-loading::after { width: 44px; height: 44px; margin: -22px 0 0 -22px; border-width: 4px; }
+
 .full-player-art {
   flex: 1;
   display: flex;
@@ -786,6 +809,15 @@ body.settings-open #now-playing-bar { display: none; }
 }
 .lyrics-empty { margin-top: auto; margin-bottom: auto; }
 .icon-btn.icon-active { color: var(--accent); }
+/* Favorite heart (js/ui/favoriteButton.js): outline when off, filled red when on. */
+.favorite-btn.favorite-on { color: #ff3b5c; }
+.favorite-btn.favorite-on .heart-shape { fill: currentColor; }
+@keyframes heart-pop {
+  0% { transform: scale(1); }
+  40% { transform: scale(1.3); }
+  100% { transform: scale(1); }
+}
+.favorite-btn.heart-pop { animation: heart-pop 300ms ease-out; }
 /* Floats over the lyrics panel's top-right corner -- positioned relative to
    .full-player (the nearest `position`-ed ancestor), not .lyrics-panel
    itself, since that element's innerHTML gets fully replaced on every
