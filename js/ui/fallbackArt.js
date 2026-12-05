@@ -19,7 +19,7 @@ function hashString(str) {
   return Math.abs(hash);
 }
 
-function gradientForName(name) {
+export function gradientForName(name) {
   const h = hashString((name || "untitled").toLowerCase().trim());
   const hue1 = h % 360;
   const hue2 = (hue1 + 26 + (h % 44)) % 360;

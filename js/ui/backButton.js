@@ -3,6 +3,7 @@
 
 import { el } from "../core/dom.js";
 import { isNative } from "../core/platform.js";
+import { closeCreatePlaylist } from "./createPlaylist.js";
 import { handleFolderPickerBack } from "./folderPicker.js";
 import { goUpOneFolder } from "./folderView.js";
 import { handleIntroBack } from "./intro.js";
@@ -20,8 +21,16 @@ function handleBackPress() {
     exitSelectMode();
     return true;
   }
+  if (!el.createPlaylistOverlay.classList.contains("hidden")) {
+    closeCreatePlaylist(); // sits on top of the Add to playlist screen, so it closes first
+    return true;
+  }
   if (!el.eqModal.classList.contains("hidden")) {
     el.eqModal.classList.add("hidden");
+    return true;
+  }
+  if (!el.moreModal.classList.contains("hidden")) {
+    el.moreModal.classList.add("hidden");
     return true;
   }
   if (!el.addPlaylistModal.classList.contains("hidden")) {

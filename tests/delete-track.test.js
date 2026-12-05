@@ -102,6 +102,7 @@ const check = (name, ok, detail = "") => {
   check("setup: Baila Conmigo is now playing", /Baila Conmigo/.test($("#now-playing-title").textContent));
   $("#now-playing-bar .np-title").click();
   await sleep(100);
+  $("#full-more-btn").click(); // Delete now lives in the full player's ⋯ menu
   $("#full-player-delete-btn").click();
   await confirmDelete();
   await sleep(300);
@@ -119,9 +120,10 @@ const check = (name, ok, detail = "") => {
   await sleep(50);
   $("#track-add-playlist-btn").click();
   await sleep(50);
-  window.prompt = () => "Road Trip";
-  globalThis.prompt = window.prompt;
   $("#add-playlist-new-btn").click();
+  $("#create-playlist-input").value = "Road Trip";
+  $("#create-playlist-input").dispatchEvent(new window.Event("input"));
+  $("#create-playlist-save-btn").click();
   await sleep(100);
   const beforeDelete = JSON.parse(window.localStorage.getItem("playlists") || "[]").find((p) => p.name === "Road Trip");
   check("setup: the song was added to a playlist", !!beforeDelete && beforeDelete.tracks.some((t) => t.name === "Pedro Navaja.mp3"));
@@ -149,6 +151,7 @@ const check = (name, ok, detail = "") => {
   check("setup: Yesterday (Live) is now playing, alone in its folder", /Yesterday/.test($("#now-playing-title").textContent));
   $("#now-playing-bar .np-title").click();
   await sleep(100);
+  $("#full-more-btn").click(); // Delete now lives in the full player's ⋯ menu
   $("#full-player-delete-btn").click();
   await confirmDelete();
   await sleep(300);

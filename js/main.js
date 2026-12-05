@@ -25,6 +25,7 @@ import "./ui/changelogView.js";
 import "./ui/swipe.js";
 import "./ui/rowFeedback.js";
 import "./ui/equalizer.js";
+import "./ui/moreMenu.js";
 
 // Shows whatever was last playing (title/artist/colorful placeholder) without
 // fetching anything — no download URL, no real thumbnail/ID3 read — so

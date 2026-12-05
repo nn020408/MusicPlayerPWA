@@ -254,7 +254,8 @@ player.onStatus = (message) => {
 
 player.onTimeUpdate = (current, duration) => {
   el.fullCurrentTime.textContent = formatTime(current);
-  el.fullDuration.textContent = formatTime(duration);
+  // Time left, counting down (Amazon Music's style), not the total length.
+  el.fullDuration.textContent = formatTime(Math.max(0, (duration || 0) - current));
   if (duration > 0) el.fullSeekBar.value = String((current / duration) * 1000);
   if (lyricsViewActive) updateActiveLyricsLine(current);
 };

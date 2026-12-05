@@ -855,7 +855,7 @@ function basicMetadataFor(item) {
   return {
     title: item.name.replace(/\.[^/.]+$/, ""),
     artist: (item.audio && item.audio.artist) || libraryArtistFor(item.id) || "Unknown Artist", // never "" -- most AVRCP receivers freeze on the last real artist instead of clearing a blank one
-    album: (item.audio && item.audio.album) || "",
+    album: (item.audio && item.audio.album) || "", itemId: item.id, // itemId: lets native fetch the cover for the notification
   };
 }
 

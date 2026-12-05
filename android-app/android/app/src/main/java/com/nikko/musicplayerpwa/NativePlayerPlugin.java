@@ -397,11 +397,12 @@ public class NativePlayerPlugin extends Plugin {
                 .setTitle(track.name)
                 .setArtist(track.artist)
                 .build();
-        MediaItem item = new MediaItem.Builder().setUri(url).setMediaMetadata(metadata).build();
+        MediaItem item = new MediaItem.Builder().setUri(url).setMediaId(track.id).setMediaMetadata(metadata).build();
         player.setMediaItem(item, 0);
         player.prepare();
         prefetchNext();
         player.play();
+        fetchArtworkAsync(track.id);
         // UI-sync only (see js/player/nativeQueueSync.js) -- never blocks the
         // actual swap above, which has already happened by the time this fires.
         // Includes the resolved `url` so JS can read embedded ID3 tags for the
@@ -415,6 +416,68 @@ public class NativePlayerPlugin extends Plugin {
         data.put("url", url);
         notifyListeners("trackChanged", data);
         refreshRealTagsAsync(track, url);
+    }
+
+    // The song's cover for the notification card, lock screen and car display.
+    // Fetched here in native code (not handed over by the WebView) so it also
+    // arrives for songs that change while the app is in the background. One
+    // small download per song on its own thread, never delaying playback; the
+    // last few are kept so going back to a song doesn't download it again.
+    private final ExecutorService artworkExecutor = Executors.newSingleThreadExecutor();
+    private final android.util.LruCache<String, byte[]> artworkCache = new android.util.LruCache<>(12);
+
+    private void fetchArtworkAsync(String itemId) {
+        if (itemId == null || itemId.isEmpty()) return;
+        byte[] cached = artworkCache.get(itemId);
+        if (cached != null) {
+            applyArtwork(itemId, cached);
+            return;
+        }
+        artworkExecutor.execute(() -> {
+            try {
+                byte[] bytes = NativeGraphClient.downloadThumbnail(getContext(), itemId);
+                if (bytes == null) return; // no cover: the app icon stays, as before
+                artworkCache.put(itemId, bytes);
+                applyArtwork(itemId, bytes);
+            } catch (Exception e) {
+                Log.w(TAG, "Couldn't load artwork for " + itemId, e);
+            }
+        });
+    }
+
+    private void applyArtwork(String itemId, byte[] bytes) {
+        main.post(() -> {
+            ExoPlayer player = currentPlayer();
+            if (player == null) return;
+            MediaItem current = player.getCurrentMediaItem();
+            // Only for the song that's still loaded -- a quick skip must not
+            // put the previous song's cover on the next one.
+            if (current == null || !itemId.equals(current.mediaId)) return;
+            MediaMetadata updated = current.mediaMetadata.buildUpon()
+                    .setArtworkData(bytes, MediaMetadata.PICTURE_TYPE_FRONT_COVER)
+                    .build();
+            player.replaceMediaItem(player.getCurrentMediaItemIndex(), current.buildUpon().setMediaMetadata(updated).build());
+        });
+    }
+
+    // What the "Audio quality" row shows: the format of the file actually
+    // playing, read from the player (OneDrive has one version per song, so
+    // there's nothing to choose -- this only reports what it is).
+    @PluginMethod
+    public void getAudioInfo(PluginCall call) {
+        main.post(() -> {
+            ExoPlayer player = currentPlayer();
+            androidx.media3.common.Format format = player != null ? player.getAudioFormat() : null;
+            JSObject data = new JSObject();
+            if (format != null) {
+                int bitrate = format.bitrate > 0 ? format.bitrate : format.averageBitrate > 0 ? format.averageBitrate : format.peakBitrate;
+                data.put("mimeType", format.sampleMimeType);
+                data.put("bitrate", bitrate > 0 ? bitrate : 0);
+                data.put("sampleRate", format.sampleRate > 0 ? format.sampleRate : 0);
+                data.put("channels", format.channelCount > 0 ? format.channelCount : 0);
+            }
+            call.resolve(data);
+        });
     }
 
     // Best-effort real-tag correction for native auto-advance/Next/Previous --
@@ -446,7 +509,9 @@ public class NativePlayerPlugin extends Plugin {
                 // skip away while this was in flight must not stomp whatever
                 // is actually playing now.
                 if (current == null || current.localConfiguration == null || !url.equals(current.localConfiguration.uri.toString())) return;
-                MediaMetadata updated = new MediaMetadata.Builder()
+                // buildUpon(), not a fresh Builder: keeps the cover picture
+                // (see fetchArtworkAsync) if it already arrived.
+                MediaMetadata updated = current.mediaMetadata.buildUpon()
                         .setTitle(finalTitle)
                         .setArtist(finalArtist)
                         .setAlbumTitle(tags.album)
@@ -488,6 +553,7 @@ public class NativePlayerPlugin extends Plugin {
         String title = call.getString("title", "");
         String artist = call.getString("artist", "");
         String album = call.getString("album", "");
+        String itemId = call.getString("itemId", "");
         long resumePositionMs = Math.round(call.getDouble("resumePositionMs", 0.0));
 
         // A new load is always something the user/app wants playing now --
@@ -521,11 +587,12 @@ public class NativePlayerPlugin extends Plugin {
                             .setArtist(artist)
                             .setAlbumTitle(album)
                             .build();
-                    MediaItem item = new MediaItem.Builder().setUri(url).setMediaMetadata(metadata).build();
+                    MediaItem item = new MediaItem.Builder().setUri(url).setMediaId(itemId).setMediaMetadata(metadata).build();
                     player.setMediaItem(item, resumePositionMs);
                     player.prepare();
                     player.play();
                     prefetchNext();
+                    fetchArtworkAsync(itemId);
                 }),
                 () -> call.reject("Playback service didn't start in time")
         );
@@ -770,7 +837,8 @@ public class NativePlayerPlugin extends Plugin {
                 return;
             }
             MediaItem current = player.getCurrentMediaItem();
-            MediaMetadata metadata = new MediaMetadata.Builder()
+            // buildUpon() keeps the cover picture (see fetchArtworkAsync).
+            MediaMetadata metadata = current.mediaMetadata.buildUpon()
                     .setTitle(title)
                     .setArtist(artist)
                     .setAlbumTitle(album)

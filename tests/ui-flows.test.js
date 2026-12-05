@@ -62,12 +62,14 @@ const check = (name, ok, detail = "") => {
 
   // ---- playlists: create one from the add-to-playlist dialog, then open and edit it
   $("#now-playing-bar .np-title").click();
+  $("#full-more-btn").click(); // Add to playlist now lives in the full player's ⋯ menu
   $("#add-to-playlist-btn").click();
   await sleep(100);
   check("flows/playlists: the add-to-playlist dialog opens", !hidden("#add-playlist-modal"));
-  window.prompt = () => "Road Trip";
-  globalThis.prompt = window.prompt;
   $("#add-playlist-new-btn").click();
+  $("#create-playlist-input").value = "Road Trip";
+  $("#create-playlist-input").dispatchEvent(new window.Event("input"));
+  $("#create-playlist-save-btn").click();
   await sleep(200);
   const saved = JSON.parse(window.localStorage.getItem("playlists") || "[]");
   const trip = saved.find((p) => p.name === "Road Trip");

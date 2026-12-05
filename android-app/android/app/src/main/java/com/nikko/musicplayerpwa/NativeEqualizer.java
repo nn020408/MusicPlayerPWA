@@ -14,9 +14,11 @@ class NativeEqualizer {
     private static final String KEY_ENABLED = "enabled";
     private static final String KEY_PRESET = "preset"; // -1 = custom (hand-set bands)
     private static final String KEY_LEVELS = "levels"; // comma-separated millibels, one per band
+    private static final String KEY_USER_LEVELS = "userLevels"; // the hand-set curve, kept while a preset is picked
 
-    static final int MIN_LEVEL_MB = -1500;
-    static final int MAX_LEVEL_MB = 1500;
+    // +/-12 dB, the same range as Amazon Music's equalizer.
+    static final int MIN_LEVEL_MB = -1200;
+    static final int MAX_LEVEL_MB = 1200;
 
     // Same names and order as the presets the phone's built-in equalizer
     // offered (and the same dB values as Android's own), so settings saved
@@ -40,6 +42,7 @@ class NativeEqualizer {
     private static boolean enabled;
     private static int preset = -1;
     private static final int[] levels = new int[EqualizerAudioProcessor.BAND_FREQS_HZ.length];
+    private static final int[] userLevels = new int[EqualizerAudioProcessor.BAND_FREQS_HZ.length];
 
     // Loads the saved settings once and returns the processor to put in the player.
     static synchronized EqualizerAudioProcessor processor(Context context) {
@@ -47,20 +50,36 @@ class NativeEqualizer {
             prefs = context.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE);
             enabled = prefs.getBoolean(KEY_ENABLED, false);
             preset = prefs.getInt(KEY_PRESET, -1);
-            String saved = prefs.getString(KEY_LEVELS, null);
-            if (saved != null) {
-                String[] parts = saved.split(",");
-                for (int b = 0; b < levels.length && b < parts.length; b++) {
-                    try {
-                        levels[b] = clamp(Integer.parseInt(parts[b].trim()));
-                    } catch (NumberFormatException ignored) {
-                        levels[b] = 0;
-                    }
-                }
-            }
+            parseLevels(prefs.getString(KEY_LEVELS, null), levels);
+            // Before the User curve was stored separately, the levels of a
+            // custom setting were the only copy of it.
+            String savedUser = prefs.getString(KEY_USER_LEVELS, null);
+            if (savedUser != null) parseLevels(savedUser, userLevels);
+            else if (preset < 0) System.arraycopy(levels, 0, userLevels, 0, levels.length);
             apply();
         }
         return processor;
+    }
+
+    private static void parseLevels(String saved, int[] into) {
+        if (saved == null) return;
+        String[] parts = saved.split(",");
+        for (int b = 0; b < into.length && b < parts.length; b++) {
+            try {
+                into[b] = clamp(Integer.parseInt(parts[b].trim()));
+            } catch (NumberFormatException ignored) {
+                into[b] = 0;
+            }
+        }
+    }
+
+    private static String joinLevels(int[] values) {
+        StringBuilder sb = new StringBuilder();
+        for (int b = 0; b < values.length; b++) {
+            if (b > 0) sb.append(',');
+            sb.append(values[b]);
+        }
+        return sb.toString();
     }
 
     private static int clamp(int level) {
@@ -72,12 +91,12 @@ class NativeEqualizer {
     }
 
     private static void save() {
-        StringBuilder sb = new StringBuilder();
-        for (int b = 0; b < levels.length; b++) {
-            if (b > 0) sb.append(',');
-            sb.append(levels[b]);
-        }
-        prefs.edit().putBoolean(KEY_ENABLED, enabled).putInt(KEY_PRESET, preset).putString(KEY_LEVELS, sb.toString()).apply();
+        prefs.edit()
+                .putBoolean(KEY_ENABLED, enabled)
+                .putInt(KEY_PRESET, preset)
+                .putString(KEY_LEVELS, joinLevels(levels))
+                .putString(KEY_USER_LEVELS, joinLevels(userLevels))
+                .apply();
     }
 
     static synchronized JSObject getState(Context context) {
@@ -112,16 +131,22 @@ class NativeEqualizer {
     static synchronized void setBandLevel(Context context, int band, int level) {
         processor(context);
         if (band < 0 || band >= levels.length) return;
-        levels[band] = clamp(level);
+        // Moving a slider starts from whatever is showing (a preset or the
+        // User curve) and makes that the new User curve.
+        System.arraycopy(levels, 0, userLevels, 0, levels.length);
+        userLevels[band] = clamp(level);
+        System.arraycopy(userLevels, 0, levels, 0, levels.length);
         preset = -1;
         apply();
         save();
     }
 
+    // index -1 picks the User curve back.
     static synchronized void setPreset(Context context, int index) {
         processor(context);
-        if (index < 0 || index >= PRESET_DB.length) return;
-        for (int b = 0; b < levels.length; b++) levels[b] = PRESET_DB[index][b] * 100;
+        if (index < -1 || index >= PRESET_DB.length) return;
+        if (index == -1) System.arraycopy(userLevels, 0, levels, 0, levels.length);
+        else for (int b = 0; b < levels.length; b++) levels[b] = PRESET_DB[index][b] * 100;
         preset = index;
         apply();
         save();

@@ -123,9 +123,9 @@ export class NativeAudioElement extends EventTarget {
     // resumePositionMs carries over whatever currentTime was set to since
     // .src was assigned (see the currentTime setter above) — 0 for a fresh
     // track, or a real resume position for a restored/reconnecting one.
-    const { title, artist, album } = this._pendingMetadata;
+    const { title, artist, album, itemId } = this._pendingMetadata;
     const request = url
-      ? this._plugin.load({ url, title, artist, album, resumePositionMs: Math.round(this._currentTime * 1000) })
+      ? this._plugin.load({ url, title, artist, album, itemId, resumePositionMs: Math.round(this._currentTime * 1000) })
       : this._plugin.play();
     return request.then(() => {
       this._setPaused(false);
@@ -200,7 +200,7 @@ export class NativeAudioElement extends EventTarget {
   // Not part of the <audio> element surface — called right before .src= so
   // the upcoming load() carries real metadata from the start. See play()
   // above.
-  setPendingMetadata({ title, artist, album }) {
-    this._pendingMetadata = { title, artist, album };
+  setPendingMetadata({ title, artist, album, itemId }) {
+    this._pendingMetadata = { title, artist, album, itemId: itemId || "" };
   }
 }

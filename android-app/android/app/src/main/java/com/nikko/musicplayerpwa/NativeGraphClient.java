@@ -2,6 +2,7 @@ package com.nikko.musicplayerpwa;
 
 import android.content.Context;
 
+import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
@@ -85,6 +86,53 @@ class NativeGraphClient {
             throw new IOException("Couldn't parse Graph response", e);
         } finally {
             conn.disconnect();
+        }
+    }
+
+    // The song's cover as image bytes, for the notification / lock screen /
+    // car display (see NativePlayerPlugin.fetchArtworkAsync). OneDrive builds
+    // these from the file's embedded art. null when the song has none.
+    // "large" because Android stretches it across the whole notification card.
+    static byte[] downloadThumbnail(Context context, String itemId) throws IOException {
+        String token = NativeAuthClient.getInstance(context).getAccessToken();
+        HttpURLConnection conn = (HttpURLConnection) new URL(GRAPH_ROOT + "/me/drive/items/" + itemId + "/thumbnails").openConnection();
+        String imageUrl;
+        try {
+            conn.setRequestProperty("Authorization", "Bearer " + token);
+            conn.setConnectTimeout(15000);
+            conn.setReadTimeout(15000);
+            if (conn.getResponseCode() != 200) return null;
+            JSONObject json = new JSONObject(readAll(conn.getInputStream()));
+            JSONArray sets = json.optJSONArray("value");
+            JSONObject set = sets != null && sets.length() > 0 ? sets.optJSONObject(0) : null;
+            if (set == null) return null;
+            JSONObject pick = set.optJSONObject("large");
+            if (pick == null) pick = set.optJSONObject("medium");
+            if (pick == null) return null;
+            imageUrl = pick.optString("url", null);
+        } catch (JSONException e) {
+            return null;
+        } finally {
+            conn.disconnect();
+        }
+        if (imageUrl == null) return null;
+        // A pre-signed link: no Authorization header (and sending one can be refused).
+        HttpURLConnection img = (HttpURLConnection) new URL(imageUrl).openConnection();
+        try {
+            img.setConnectTimeout(15000);
+            img.setReadTimeout(15000);
+            if (img.getResponseCode() != 200) return null;
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            InputStream in = img.getInputStream();
+            byte[] buf = new byte[8192];
+            int n;
+            while ((n = in.read(buf)) != -1) {
+                out.write(buf, 0, n);
+                if (out.size() > 2_000_000) return null; // never hand Android an oversized picture
+            }
+            return out.toByteArray();
+        } finally {
+            img.disconnect();
         }
     }
 

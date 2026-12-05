@@ -9,6 +9,8 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.pm.ServiceInfo;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.media.AudioDeviceCallback;
 import android.media.AudioDeviceInfo;
 import android.media.AudioManager;
@@ -209,11 +211,37 @@ public class PlaybackService extends MediaSessionService {
     // AndroidManifest.xml), which the session is already configured to
     // expect (confirmed via dumpsys media_session showing that component as
     // the session's mediaButtonReceiver even before this was added).
+    // The cover decoded once per song (buildNotification runs on every play/
+    // pause too), scaled down: a notification never needs more than ~512px.
+    private byte[] decodedArtworkSource;
+    private Bitmap decodedArtwork;
+
+    private Bitmap artworkBitmap(MediaMetadata metadata) {
+        byte[] data = metadata.artworkData;
+        if (data == null) return null;
+        if (data != decodedArtworkSource) {
+            decodedArtworkSource = data;
+            try {
+                BitmapFactory.Options bounds = new BitmapFactory.Options();
+                bounds.inJustDecodeBounds = true;
+                BitmapFactory.decodeByteArray(data, 0, data.length, bounds);
+                BitmapFactory.Options opts = new BitmapFactory.Options();
+                opts.inSampleSize = 1;
+                while (Math.max(bounds.outWidth, bounds.outHeight) / (opts.inSampleSize * 2) >= 512) opts.inSampleSize *= 2;
+                decodedArtwork = BitmapFactory.decodeByteArray(data, 0, data.length, opts);
+            } catch (Exception e) {
+                decodedArtwork = null;
+            }
+        }
+        return decodedArtwork;
+    }
+
     private Notification buildNotification() {
         MediaMetadata metadata = player.getMediaMetadata();
         String title = metadata.title != null ? metadata.title.toString() : "NubePlayer";
         String artist = metadata.artist != null ? metadata.artist.toString() : "";
         boolean isPlaying = player.isPlaying();
+        Bitmap artwork = artworkBitmap(metadata);
 
         Intent contentIntent = new Intent(this, MainActivity.class);
         NotificationCompat.Builder builder = new NotificationCompat.Builder(this, CHANNEL_ID)
@@ -243,6 +271,7 @@ public class PlaybackService extends MediaSessionService {
                         new MediaStyleNotificationHelper.MediaStyle(mediaSession)
                                 .setShowActionsInCompactView(0, 1, 2)
                 );
+        if (artwork != null) builder.setLargeIcon(artwork);
         return builder.build();
     }
 

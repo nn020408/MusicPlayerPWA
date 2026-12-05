@@ -5,6 +5,16 @@
 // the user about, skip ones that are purely internal.
 export const CHANGELOG = [
   {
+    version: "v197",
+    items: [
+      "New ⋯ menu in the full player with Add to playlist, Equalizer, the song's audio quality, and Delete.",
+      "Redesigned equalizer: presets as tabs, your own USER curve, and vertical sliders from -12 to +12 dB.",
+      "New Add to playlist and Create playlist screens, with playlist covers.",
+      "The notification and lock screen now show the song's cover picture.",
+      "The full player now shows the time left on the right of the progress bar.",
+    ],
+  },
+  {
     version: "v196",
     items: [
       "Fixed the equalizer silencing the music on Bluetooth speakers, earbuds and cars. The equalizer now works the same on every output, and your settings are kept.",

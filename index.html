@@ -336,12 +336,7 @@
         </svg>
       </button>
       <span class="full-player-subtitle">Now Playing</span>
-      <button id="full-player-delete-btn" class="icon-btn" title="Delete from OneDrive">
-        <svg class="icon-svg" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-          <path d="M4 7h16M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2m-9 0 1 13a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-13" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
-          <path d="M10 11v6M14 11v6" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
-        </svg>
-      </button>
+      <span class="full-player-header-spacer"></span>
     </div>
     <div class="full-player-art">
       <img id="full-art" class="hidden" alt="" />
@@ -390,17 +385,9 @@
           <path class="heart-shape" d="M12 20.5s-7.5-4.6-9.3-9.4C1.5 7.8 3.6 4.5 7 4.5c2 0 3.6 1.1 5 2.9 1.4-1.8 3-2.9 5-2.9 3.4 0 5.5 3.3 4.3 6.6-1.8 4.8-9.3 9.4-9.3 9.4Z" stroke="currentColor" stroke-width="2" stroke-linejoin="round" />
         </svg>
       </button>
-      <button id="eq-btn" class="icon-btn hidden" title="Equalizer">
-        <svg class="icon-svg" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-          <path d="M6 4v16M12 4v16M18 4v16" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
-          <circle cx="6" cy="14" r="2.4" fill="var(--bg)" stroke="currentColor" stroke-width="2" />
-          <circle cx="12" cy="8" r="2.4" fill="var(--bg)" stroke="currentColor" stroke-width="2" />
-          <circle cx="18" cy="16" r="2.4" fill="var(--bg)" stroke="currentColor" stroke-width="2" />
-        </svg>
-      </button>
-      <button id="add-to-playlist-btn" class="icon-btn" title="Add to playlist">
-        <svg class="icon-svg" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-          <path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" />
+      <button id="full-more-btn" class="icon-btn" title="More">
+        <svg class="icon-svg" viewBox="0 0 24 24" fill="currentColor" xmlns="http://www.w3.org/2000/svg">
+          <circle cx="5" cy="12" r="2" /><circle cx="12" cy="12" r="2" /><circle cx="19" cy="12" r="2" />
         </svg>
       </button>
     </div>
@@ -429,31 +416,69 @@
     <div id="up-next-list" class="file-list"></div>
   </div>
 
-  <!-- Equalizer (opened from the full player, see js/ui/equalizer.js) -->
-  <div id="eq-modal" class="modal hidden">
-    <div class="modal-box eq-box">
-      <div class="eq-header">
-        <h3>Equalizer</h3>
-        <label class="eq-switch">
-          <input id="eq-enabled" type="checkbox" />
-          <span class="eq-switch-track"><span class="eq-switch-thumb"></span></span>
-        </label>
+  <!-- The full player's ⋯ menu (see js/ui/moreMenu.js) -->
+  <div id="more-modal" class="modal hidden">
+    <div class="modal-box more-box">
+      <button id="add-to-playlist-btn" class="more-row">
+        <svg class="more-icon" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M3 6h12M3 12h12M3 18h7" stroke="currentColor" stroke-width="2" stroke-linecap="round" /><path d="M18 13v8M14 17h8" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></svg>
+        <span class="more-label">Add to playlist</span><span class="more-chevron">›</span>
+      </button>
+      <button id="eq-btn" class="more-row hidden">
+        <svg class="more-icon" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M4 20V10M9 20V4M14 20v-7M19 20V8" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" /></svg>
+        <span class="more-label">Equalizer</span><span class="more-chevron">›</span>
+      </button>
+      <div id="audio-quality-row" class="more-row more-info hidden">
+        <svg class="more-icon" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M3 10v4M7 7v10M11 4v16M15 8v8M19 10v4" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></svg>
+        <span class="more-label">Audio quality: <span id="audio-quality-text">—</span></span>
       </div>
-      <p id="eq-message" class="status-msg hidden"></p>
-      <div id="eq-presets" class="eq-presets"></div>
-      <div id="eq-bands" class="eq-bands"></div>
-      <button id="eq-done-btn" class="primary-btn">Done</button>
+      <button id="full-player-delete-btn" class="more-row more-danger">
+        <svg class="more-icon" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M4 7h16M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2m-9 0 1 13a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-13" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /><path d="M10 11v6M14 11v6" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></svg>
+        <span class="more-label">Delete from OneDrive</span><span class="more-chevron">›</span>
+      </button>
+      <button id="more-dismiss-btn" class="more-dismiss">Dismiss</button>
     </div>
   </div>
 
-  <!-- Add-to-playlist modal -->
-  <div id="add-playlist-modal" class="modal hidden">
-    <div class="modal-box">
-      <h3>Add to playlist</h3>
-      <div id="add-playlist-list" class="file-list"></div>
-      <button id="add-playlist-new-btn" class="secondary-btn">+ New Playlist</button>
-      <button id="add-playlist-cancel-btn" class="text-btn">Cancel</button>
+  <!-- Equalizer, full screen (see js/ui/equalizer.js) -->
+  <div id="eq-modal" class="eq-screen hidden">
+    <div class="eq-topbar">
+      <button id="eq-done-btn" class="icon-btn" title="Close">✕</button>
+      <h2>Equalizer</h2>
     </div>
+    <label class="eq-check-row">
+      <input id="eq-enabled" type="checkbox" />
+      <span class="eq-checkbox"></span>
+      <span>Equalizer</span>
+    </label>
+    <div id="eq-presets" class="eq-tabs"></div>
+    <p id="eq-message" class="status-msg hidden"></p>
+    <div class="eq-graph">
+      <div class="eq-scale"><span>+12dB</span><span>0dB</span><span>-12dB</span></div>
+      <div id="eq-bands" class="eq-sliders"></div>
+    </div>
+  </div>
+
+  <!-- Add to playlist, full screen (see js/ui/addToPlaylist.js) -->
+  <div id="add-playlist-modal" class="sheet-screen hidden">
+    <div class="sheet-topbar">
+      <h2>Add to playlist</h2>
+      <button id="add-playlist-cancel-btn" class="icon-btn sheet-close" title="Close">✕</button>
+    </div>
+    <div class="sheet-body">
+      <button id="add-playlist-new-btn" class="pl-row">
+        <span class="pl-cover pl-cover-create">+</span>
+        <span class="pl-name">Create playlist</span>
+      </button>
+      <div id="add-playlist-list"></div>
+    </div>
+  </div>
+
+  <!-- Create a new playlist (see js/ui/createPlaylist.js) -->
+  <div id="create-playlist-overlay" class="sheet-screen create-screen hidden">
+    <button id="create-playlist-close-btn" class="create-close" title="Close">✕</button>
+    <h2 class="create-title">Create a new playlist</h2>
+    <input id="create-playlist-input" class="create-input" type="text" placeholder="Playlist name" maxlength="80" autocomplete="off" />
+    <button id="create-playlist-save-btn" class="create-save" disabled>Save</button>
   </div>
 
   <!-- Folder actions modal (3-dot menu on a folder row) -->

@@ -2,7 +2,8 @@
 
 import { el } from "../core/dom.js";
 import { escapeHtml } from "../core/text.js";
-import { clearPlaylist, createPlaylist, deletePlaylist, FAVORITES_PLAYLIST_ID, loadPlaylists, renamePlaylist } from "../data/playlists.js";
+import { clearPlaylist, deletePlaylist, FAVORITES_PLAYLIST_ID, loadPlaylists, renamePlaylist } from "../data/playlists.js";
+import { openCreatePlaylist } from "./createPlaylist.js";
 import { openDetailList } from "./detailOverlay.js";
 
 function renderPlaylistsList() {
@@ -92,9 +93,5 @@ el.playlistsBtn.addEventListener("click", () => {
 el.playlistsCloseBtn.addEventListener("click", () => el.playlistsOverlay.classList.add("hidden"));
 
 el.newPlaylistBtn.addEventListener("click", () => {
-  const name = prompt("Playlist name:");
-  if (name && name.trim()) {
-    createPlaylist(name.trim());
-    renderPlaylistsList();
-  }
+  openCreatePlaylist(() => renderPlaylistsList());
 });
