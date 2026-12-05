@@ -3,28 +3,32 @@
 import { el } from "../core/dom.js";
 import { escapeHtml } from "../core/text.js";
 import { clearPlaylist, deletePlaylist, FAVORITES_PLAYLIST_ID, loadPlaylists, renamePlaylist } from "../data/playlists.js";
+import { playlistCover } from "./addToPlaylist.js";
 import { openCreatePlaylist } from "./createPlaylist.js";
 import { openDetailList } from "./detailOverlay.js";
 
+// Library: playlists as a grid of cards (Amazon Music's style), each with its
+// cover (see playlistCover), name and song count, plus a "Create playlist" card.
 function renderPlaylistsList() {
   const playlists = loadPlaylists();
   el.playlistsList.innerHTML = "";
-  if (playlists.length === 0) {
-    el.playlistsList.innerHTML = `<p class="status-msg">No playlists yet. Tap "+ New Playlist" to create one.</p>`;
-    return;
-  }
+  const create = document.createElement("div");
+  create.className = "row pl-card pl-card-create";
+  create.innerHTML = `<span class="pl-cover pl-cover-create">+</span><div class="pl-card-text"><div class="pl-card-name">Create playlist</div></div>`;
+  create.addEventListener("click", () => openCreatePlaylist(() => renderPlaylistsList()));
+  el.playlistsList.appendChild(create);
   playlists.forEach((pl) => {
     const row = document.createElement("div");
-    row.className = "row";
-    const icon = pl.id === FAVORITES_PLAYLIST_ID ? "❤️" : "📃";
-    row.innerHTML = `
-      <span class="row-icon">${icon}</span>
-      <div class="row-text">
-        <div class="row-name">${escapeHtml(pl.name)}</div>
-        <div class="row-sub">${pl.tracks.length} song${pl.tracks.length === 1 ? "" : "s"}</div>
+    row.className = "row pl-card";
+    row.appendChild(playlistCover(pl));
+    row.insertAdjacentHTML(
+      "beforeend",
+      `<div class="pl-card-text">
+        <div class="pl-card-name">${escapeHtml(pl.name)}</div>
+        <div class="pl-card-sub">${pl.tracks.length} song${pl.tracks.length === 1 ? "" : "s"}</div>
       </div>
-      <button class="row-menu-btn">⋮</button>
-    `;
+      <button class="row-menu-btn pl-card-menu">⋮</button>`
+    );
     row.addEventListener("click", (e) => {
       if (e.target.closest(".row-menu-btn")) return;
       openDetailList(pl.name, pl.tracks, pl.id, renderPlaylistsList);

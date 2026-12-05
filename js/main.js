@@ -12,6 +12,7 @@ import { ensureFavoritesPlaylist } from "./data/playlists.js";
 import { audioEl, player, repeatMode, resetPlayer, restorePlaybackState, shuffleOn } from "./player/player.js";
 import { paintFallbackArt } from "./ui/fallbackArt.js";
 import { PLAY_ICON } from "./ui/icons.js";
+import { setScrollingText } from "./ui/marquee.js";
 import { showToast } from "./ui/toast.js";
 import { ensureLibraryLoaded, markLibraryStale } from "./ui/libraryWork.js";
 import { openMainFolderView } from "./ui/folderView.js";
@@ -27,6 +28,7 @@ import "./ui/swipe.js";
 import "./ui/rowFeedback.js";
 import "./ui/equalizer.js";
 import "./ui/moreMenu.js";
+import "./ui/tabBar.js";
 
 // Shows whatever was last playing (title/artist/colorful placeholder) without
 // fetching anything — no download URL, no real thumbnail/ID3 read — so
@@ -35,9 +37,9 @@ function showRestoredTrackDisplay(item) {
   el.nowPlayingBar.classList.remove("hidden");
   const title = item.name.replace(/\.[^/.]+$/, "");
   const artist = (item.audio && item.audio.artist) || libraryArtistFor(item.id) || "Unknown Artist"; // never "" -- see playerUI.js's own onTrackChange for why
-  el.nowPlayingTitle.textContent = title;
+  setScrollingText(el.nowPlayingTitle, title);
   el.nowPlayingArtist.textContent = artist;
-  el.fullTitle.textContent = title;
+  setScrollingText(el.fullTitle, title);
   el.fullArtist.textContent = artist;
   el.miniArt.classList.add("hidden");
   el.miniArtFallback.classList.remove("hidden");

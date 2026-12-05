@@ -5,6 +5,22 @@
 // the user about, skip ones that are purely internal.
 export const CHANGELOG = [
   {
+    version: "v201",
+    items: [
+      "Song titles too long to fit now scroll slowly in the player and mini player so you can read the whole name.",
+      "The lyrics auto-scroll button now sits next to the Lyrics button while lyrics are open.",
+    ],
+  },
+  {
+    version: "v199",
+    items: [
+      "New bottom tab bar: Home (your folders, unchanged), Find (search) and Library (playlists).",
+      "The Library shows your playlists as cards with covers, plus a Create playlist card.",
+      "Flat icons in the top bar.",
+      "Tapping Home while already on Home goes back to your top music folder.",
+    ],
+  },
+  {
     version: "v198",
     items: [
       "New Amazon Music-style player: round play button, flat icons, a Lyrics button under the cover, title and heart side by side, and round buttons for the queue, add to playlist, equalizer and more.",

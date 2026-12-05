@@ -172,6 +172,16 @@ function updateListCount() {
 
 new MutationObserver(updateListCount).observe(el.fileList, { childList: true });
 
+// Straight back to the top music folder, scrolled to the top (tapping Home
+// while already on Home). The back button still steps up one folder at a time.
+export function goToTopFolder() {
+  if (folderStack.length > 1) {
+    truncateFolderStack(1);
+    openFolder(currentFolder().id, false);
+  }
+  el.fileList.scrollTo({ top: 0, behavior: "smooth" });
+}
+
 // One level up in the main view (the Android back button). False when already at the top.
 export function goUpOneFolder() {
   if (folderStack.length <= 1) return false;

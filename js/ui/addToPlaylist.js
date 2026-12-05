@@ -16,7 +16,7 @@ let pendingTracksForPlaylist = [];
 // first four songs as a 2x2 grid (just one when it has fewer than four).
 // Starts as a colored placeholder; each picture is swapped in only once it
 // has downloaded, and pictures already seen this session come from cache.
-function coverFor(pl) {
+export function playlistCover(pl) {
   const cover = document.createElement("span");
   cover.className = "pl-cover";
   if (pl.id === FAVORITES_PLAYLIST_ID) {
@@ -56,7 +56,7 @@ export function openAddToPlaylistModal(trackOrTracks) {
   loadPlaylists().forEach((pl) => {
     const row = document.createElement("div");
     row.className = "pl-row";
-    row.appendChild(coverFor(pl));
+    row.appendChild(playlistCover(pl));
     row.insertAdjacentHTML("beforeend", `<span class="pl-name">${escapeHtml(pl.name)}</span><span class="pl-add" aria-hidden="true">+</span>`);
     row.addEventListener("click", () => addTo(pl));
     el.addPlaylistList.appendChild(row);

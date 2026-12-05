@@ -55,11 +55,19 @@
     <header id="top-bar" class="top-bar">
       <h1>NubePlayer</h1>
       <div class="top-bar-actions">
-        <button id="shuffle-view-btn" class="icon-btn small" title="Shuffle play everything shown here">🔀</button>
-        <button id="search-btn" class="icon-btn small" title="Search">🔍</button>
-        <button id="playlists-btn" class="icon-btn small" title="Playlists">📃</button>
-        <button id="select-toggle-btn" class="icon-btn small" title="Select multiple">☑️</button>
-        <button id="settings-btn" class="icon-btn small" title="Settings">⚙️</button>
+        <button id="shuffle-view-btn" class="icon-btn top-icon" title="Shuffle play everything shown here">
+          <svg class="icon-svg" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M16 4h4v4M4 20 20 4M20 16v4h-4M14.5 14.5 20 20M4 4l5 5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>
+        </button>
+        <!-- Search and Playlists now live in the bottom tab bar (Find / Library);
+             kept here hidden because the tabs open those screens through them. -->
+        <button id="search-btn" class="icon-btn small hidden" title="Search">🔍</button>
+        <button id="playlists-btn" class="icon-btn small hidden" title="Playlists">📃</button>
+        <button id="select-toggle-btn" class="icon-btn top-icon" title="Select multiple">
+          <svg class="icon-svg" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><rect x="3.5" y="3.5" width="17" height="17" rx="4" stroke="currentColor" stroke-width="2" /><path d="m8 12.5 2.8 2.8L16.5 9" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>
+        </button>
+        <button id="settings-btn" class="icon-btn top-icon" title="Settings">
+          <svg class="icon-svg" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><circle cx="12" cy="12" r="3.2" stroke="currentColor" stroke-width="2" /><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></svg>
+        </button>
       </div>
     </header>
     <header id="select-header-bar" class="top-bar hidden">
@@ -87,12 +95,14 @@
 
     <!-- Playlists overlay -->
     <div id="playlists-overlay" class="overlay hidden">
-      <div class="overlay-header">
-        <h2>Playlists</h2>
-        <button id="playlists-close-btn" class="text-btn">Close</button>
+      <div class="overlay-header library-header">
+        <h2>Library</h2>
+        <!-- Leaving the Library is done with the tab bar now; kept for the back button / older flows. -->
+        <button id="playlists-close-btn" class="text-btn hidden">Close</button>
       </div>
-      <button id="new-playlist-btn" class="secondary-btn playlists-new-btn">+ New Playlist</button>
-      <div id="playlists-list" class="file-list"></div>
+      <button id="new-playlist-btn" class="secondary-btn playlists-new-btn hidden">+ New Playlist</button>
+      <div class="section-title library-section-title">Playlists</div>
+      <div id="playlists-list" class="file-list pl-grid"></div>
     </div>
 
     <!-- Settings overlay -->
@@ -264,6 +274,22 @@
       </div>
     </footer>
 
+    <!-- Bottom tab bar (Amazon Music's Home / Find / Library), see js/ui/tabBar.js -->
+    <nav id="tab-bar" class="tab-bar">
+      <button id="tab-home" class="tab active">
+        <svg class="tab-icon" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M3.5 10.5 12 3.5l8.5 7V20a1 1 0 0 1-1 1H15v-6.5H9V21H4.5a1 1 0 0 1-1-1v-9.5Z" stroke="currentColor" stroke-width="2" stroke-linejoin="round" /></svg>
+        <span>Home</span>
+      </button>
+      <button id="tab-find" class="tab">
+        <svg class="tab-icon" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><circle cx="10.5" cy="10.5" r="6.5" stroke="currentColor" stroke-width="2" /><path d="m15.5 15.5 5 5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" /></svg>
+        <span>Find</span>
+      </button>
+      <button id="tab-library" class="tab">
+        <svg class="tab-icon" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><rect x="6.5" y="6.5" width="14" height="14" rx="2.5" stroke="currentColor" stroke-width="2" /><path d="M3.5 16.5v-11a2 2 0 0 1 2-2h11" stroke="currentColor" stroke-width="2" stroke-linecap="round" /><path d="M13.5 17.2s-3.4-2-3.4-4.3c0-1 .8-1.9 1.8-1.9.7 0 1.2.4 1.6.9.4-.5.9-.9 1.6-.9 1 0 1.8.9 1.8 1.9 0 2.3-3.4 4.3-3.4 4.3Z" fill="currentColor" /></svg>
+        <span>Library</span>
+      </button>
+    </nav>
+
     <div id="toast" class="toast hidden"></div>
   </section>
 
@@ -345,17 +371,19 @@
          lyrics-btn, never shown at the same time as the art (see
          toggleLyricsView in js/ui/lyrics.js). -->
     <div id="lyrics-panel" class="lyrics-panel hidden"></div>
-    <!-- Kept OUTSIDE #lyrics-panel, not inside it -- renderLyricsPanel()
-         replaces that whole element's innerHTML every time lyrics (re)load,
-         which would wipe out a button living inside it. -->
-    <button id="lyrics-autoscroll-btn" class="icon-btn lyrics-autoscroll-btn icon-active hidden" title="Auto-scroll: on">
-      <svg class="icon-svg" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-        <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 1 1 18 0Z" stroke="currentColor" stroke-width="2" stroke-linejoin="round" />
-        <circle cx="12" cy="10" r="3" stroke="currentColor" stroke-width="2" />
-      </svg>
-    </button>
+    <!-- The auto-scroll toggle sits next to the Lyrics pill and only shows
+         while lyrics are open (js/ui/lyrics.js). It stays OUTSIDE
+         #lyrics-panel: renderLyricsPanel() replaces that element's whole
+         innerHTML on every (re)load, which would wipe out a button inside it. -->
     <div class="full-player-chips">
       <button id="lyrics-btn" class="chip" title="Lyrics">Lyrics</button>
+      <button id="lyrics-autoscroll-btn" class="chip chip-icon lyrics-autoscroll-btn icon-active hidden" title="Auto-scroll: on">
+        <svg class="icon-svg" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 1 1 18 0Z" stroke="currentColor" stroke-width="2" stroke-linejoin="round" />
+          <circle cx="12" cy="10" r="3" stroke="currentColor" stroke-width="2" />
+        </svg>
+        <span>Auto-scroll</span>
+      </button>
     </div>
     <div class="full-player-meta">
       <div class="full-player-meta-text">

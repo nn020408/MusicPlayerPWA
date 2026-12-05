@@ -13,6 +13,7 @@ import { refreshFavoriteButton } from "./favoriteButton.js";
 import { deleteTrackWithConfirm } from "./trackActions.js";
 import { paintFallbackArt } from "./fallbackArt.js";
 import { NEXT_ICON, PAUSE_ICON, PLAY_ICON, PREV_ICON, REPEAT_ICON, REPEAT_ONE_ICON, SHUFFLE_ICON } from "./icons.js";
+import { setScrollingText } from "./marquee.js";
 import { describeAudioInfo } from "./moreMenu.js";
 import { closeLyricsView, lyricsViewActive, provideRealTags, showLyricsForCurrentTrack, startTrackTags, updateActiveLyricsLine } from "./lyrics.js";
 import { hideToast, showToast } from "./toast.js";
@@ -105,9 +106,9 @@ player.onTrackChange = (item) => {
   pulseArtSwap(el.fullPlayerArt);
   const title = item.name.replace(/\.[^/.]+$/, "");
   const artist = (item.audio && item.audio.artist) || libraryArtistFor(item.id) || "Unknown Artist"; // never "" -- matches basicMetadataFor()/applyRealTags() in player.js, which already needed this same fallback
-  el.nowPlayingTitle.textContent = title;
+  setScrollingText(el.nowPlayingTitle, title);
   el.nowPlayingArtist.textContent = artist;
-  el.fullTitle.textContent = title;
+  setScrollingText(el.fullTitle, title);
   el.fullArtist.textContent = artist;
   updateNowPlayingRows();
   // Keeps the Up Next view honest if the track changes while it's already
@@ -306,8 +307,8 @@ renderPlayButtons();
 // whatever's currently playing, so it's safe to just overwrite the display.
 player.onRealTags = (tags) => {
   if (tags.title) {
-    el.nowPlayingTitle.textContent = tags.title;
-    el.fullTitle.textContent = tags.title;
+    setScrollingText(el.nowPlayingTitle, tags.title);
+    setScrollingText(el.fullTitle, tags.title);
   }
   if (tags.artist) {
     el.nowPlayingArtist.textContent = tags.artist;
