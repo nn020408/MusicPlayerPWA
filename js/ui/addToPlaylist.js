@@ -4,7 +4,7 @@
 import { el } from "../core/dom.js";
 import { escapeHtml } from "../core/text.js";
 import { addTracksToPlaylist, FAVORITES_PLAYLIST_ID, loadPlaylists } from "../data/playlists.js";
-import { getThumbnailUrl } from "../data/graph.js";
+import { coverUrlFor } from "../data/covers.js";
 import { openCreatePlaylist } from "./createPlaylist.js";
 import { refreshFavoriteButton } from "./favoriteButton.js";
 import { FALLBACK_GRADIENT } from "./fallbackArt.js";
@@ -28,7 +28,7 @@ export function playlistCover(pl) {
   const ids = pl.tracks.slice(0, 4).map((t) => t.id);
   const useGrid = ids.length === 4;
   (useGrid ? ids : ids.slice(0, 1)).forEach((id) => {
-    getThumbnailUrl(id).then((url) => {
+    coverUrlFor(id).then((url) => {
       if (!url) return;
       const img = new Image();
       img.onload = () => {

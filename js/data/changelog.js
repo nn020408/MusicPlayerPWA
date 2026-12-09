@@ -5,6 +5,15 @@
 // the user about, skip ones that are purely internal.
 export const CHANGELOG = [
   {
+    version: "v212",
+    items: [
+      "Faster covers: they now come from inside the song itself instead of OneDrive's pictures, which often didn't load.",
+      "Every cover is kept on the phone once it's been found, so it shows instantly from then on, even with no signal. The next 5 songs' covers are ready ahead of time.",
+      "The next 5 songs are downloaded ahead instead of 2, and only once the song you're hearing has fully loaded, so it always comes first on a weak signal.",
+      "Playlist pictures use the same saved covers.",
+    ],
+  },
+  {
     version: "v211",
     items: [
       "New songs show up by themselves: the app asks OneDrive what changed when you open it or come back to it. Renamed, moved and deleted songs are picked up too.",

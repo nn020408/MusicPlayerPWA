@@ -2,7 +2,7 @@
 // We deliberately do NOT cache audio or Graph API responses since this app
 // is streaming-only by design (no offline playback).
 
-const CACHE_NAME = "musicplayer-shell-v211";
+const CACHE_NAME = "musicplayer-shell-v212";
 const SHELL_FILES = [
   "./",
   "./index.html",
@@ -17,6 +17,7 @@ const SHELL_FILES = [
   "./js/data/artwork.js",
   "./js/data/auth.js",
   "./js/data/changelog.js",
+  "./js/data/covers.js",
   "./js/data/graph.js",
   "./js/data/id3.js",
   "./js/data/indexKeepAlive.js",

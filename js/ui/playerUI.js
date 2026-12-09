@@ -5,6 +5,7 @@ import { el } from "../core/dom.js";
 import { isNative } from "../core/platform.js";
 import { formatTime } from "../core/text.js";
 import { findOnlineArtwork } from "../data/artwork.js";
+import { hasCoverStore, isPhoneCover, storedCover } from "../data/covers.js";
 import { forgetThumbnailUrl, getThumbnailUrl } from "../data/graph.js";
 import { libraryArtistFor } from "../data/library.js";
 import { audioEl, currentTrack, cycleRepeat, getUpcomingTracks, player, playNext, playPause, playPrevious, seekTo, toggleShuffle } from "../player/player.js";
@@ -35,11 +36,13 @@ function setCorsMode(img, cors) {
   else img.removeAttribute("crossorigin");
 }
 
-// The notification and lock screen get the same cover as the app. Covers from
-// OneDrive reach them directly (the phone side downloads those itself); a
-// cover the app found on its own -- online, or inside the song file -- is
-// handed over here, shrunk to 512px. Readable images only (blob: or CORS).
-const COVER_HANDOFF_SIZE = 512;
+// The notification and lock screen get the same cover as the app. The phone
+// side finds most of them itself; a cover the app found on its own -- online,
+// or inside the song file -- is handed over here. Readable images only (blob:
+// or CORS). It's also kept on the phone for good, except for songs whose own
+// picture just couldn't be checked yet (notYetChecked).
+const COVER_HANDOFF_SIZE = 800;
+const notYetChecked = new Set();
 let handoffCanvas = null;
 
 function sendCoverToNotification(itemId, img) {
@@ -52,7 +55,7 @@ function sendCoverToNotification(itemId, img) {
     handoffCanvas.height = Math.round(img.naturalHeight * scale);
     handoffCanvas.getContext("2d").drawImage(img, 0, 0, handoffCanvas.width, handoffCanvas.height);
     const data = handoffCanvas.toDataURL("image/jpeg", 0.85).split(",")[1];
-    if (data) p.setArtwork({ itemId, data }).catch(() => {});
+    if (data) p.setArtwork({ itemId, data, save: !notYetChecked.has(itemId) }).catch(() => {});
   } catch {
     // Not readable after all: the notification keeps what it has.
   }
@@ -80,10 +83,8 @@ async function tryOnlineArtFallback(item) {
   // skipping this check even when nothing had actually loaded.
   if (!el.fullArt.classList.contains("hidden")) return; // real art is genuinely showing
 
-  const title = item.name.replace(/\.[^/.]+$/, "");
-  const artist = (item.audio && item.audio.artist) || "";
   try {
-    const url = await findOnlineArtwork(title, artist);
+    const url = await onlineCoverFor(item);
     if (url && currentTrack() === item) {
       showArtWhenLoaded(url, item);
     }
@@ -126,6 +127,10 @@ function showArtWhenLoaded(url, item, { cors = isOnlineCover(url), retried = fal
   };
   probe.onerror = () => {
     if (currentTrack() !== item) return;
+    if (isPhoneCover(url)) {
+      tryOnlineArtFallback(item);
+      return;
+    }
     if (retried) {
       // A OneDrive cover whose fresh link failed too. (Never for an online
       // cover: that lookup would just return the same picture again.)
@@ -148,20 +153,20 @@ function showArtWhenLoaded(url, item, { cors = isOnlineCover(url), retried = fal
   probe.src = url;
 }
 
-// The next two songs' covers are downloaded a few seconds into each song (the
-// same two songs the phone pre-downloads -- see NativePlayerPlugin's
-// schedulePrecache), so skipping shows the cover at once instead of waiting
+// The next songs' covers are fetched a few seconds into each song (on the phone
+// the same songs it pre-downloads -- see NativePlayerPlugin's schedulePrecache
+// -- and, like those, only once the current song has loaded; two on the web), so skipping shows the cover at once instead of waiting
 // for it, even with no signal. A song with no cover in OneDrive gets its
 // online cover looked up ahead of time too. Holding the loaded pictures keeps
 // them in memory for when they're needed; only the last few are kept.
 const COVER_PRELOAD_DELAY_MS = 6000;
+const COVERS_AHEAD = 5; // with the phone's cover store: small, and kept for good
 const preloadedCovers = new Map(); // itemId -> { url, img }
 let coverPreloadTimer = null;
 
-// Same title/artist tryOnlineArtFallback() asks with, so both share one lookup.
 function onlineCoverFor(item) {
   const title = item.name.replace(/\.[^/.]+$/, "");
-  const artist = (item.audio && item.audio.artist) || "";
+  const artist = (item.audio && item.audio.artist) || libraryArtistFor(item.id) || "";
   return findOnlineArtwork(title, artist);
 }
 
@@ -183,10 +188,22 @@ function preloadCover(track, url) {
   };
   img.src = url;
   preloadedCovers.set(id, { url, img });
-  while (preloadedCovers.size > 6) preloadedCovers.delete(preloadedCovers.keys().next().value);
+  while (preloadedCovers.size > COVERS_AHEAD + 2) preloadedCovers.delete(preloadedCovers.keys().next().value);
+}
+
+// The phone's store first; only a song with no picture inside is looked up online.
+async function preloadStoredCover(track) {
+  const cover = await storedCover(track.id);
+  if (cover.none) notYetChecked.delete(track.id);
+  if (cover.url) preloadCover(track, cover.url);
+  else if (cover.none) preloadCover(track, await onlineCoverFor(track));
 }
 
 function preloadUpcomingCovers() {
+  if (hasCoverStore()) {
+    for (const track of getUpcomingTracks(COVERS_AHEAD)) if (!preloadedCovers.has(track.id)) preloadStoredCover(track);
+    return;
+  }
   for (const track of getUpcomingTracks(2)) {
     if (preloadedCovers.has(track.id)) continue;
     getThumbnailUrl(track.id).then((url) => {
@@ -209,12 +226,32 @@ window.addEventListener("online", () => {
   scheduleCoverPreload();
   if (!el.fullArt.classList.contains("hidden")) return; // its cover is already showing
   tintForTrack(item);
+  showCoverNow(item);
+});
+
+// The cover of a song that isn't just starting (app reopened, signal back).
+function showCoverNow(item) {
+  if (hasCoverStore()) {
+    showStoredCover(item);
+    return;
+  }
   getThumbnailUrl(item.id)
     .then((url) => url || onlineCoverFor(item))
     .then((url) => {
       if (url && currentTrack() === item) showArtWhenLoaded(url, item);
     });
-});
+}
+
+// Phone: straight from the cover store (instant once a song's cover has been
+// found), and online only when the song has no picture of its own.
+async function showStoredCover(item) {
+  const cover = await storedCover(item.id, { now: true });
+  if (currentTrack() !== item) return;
+  if (cover.url || cover.none) notYetChecked.delete(item.id);
+  else notYetChecked.add(item.id);
+  if (cover.url) showArtWhenLoaded(cover.url, item);
+  else tryOnlineArtFallback(item);
+}
 
 // Reopening the app: the last song's cover and its color come back too (see
 // main.js's showRestoredTrackDisplay), without loading the song itself --
@@ -222,11 +259,7 @@ window.addEventListener("online", () => {
 export function showRestoredArt(item) {
   tintForTrack(item);
   scheduleCoverPreload(); // resuming this song isn't a song change, so start the upcoming covers here
-  getThumbnailUrl(item.id)
-    .then((url) => url || onlineCoverFor(item))
-    .then((url) => {
-      if (url && currentTrack() === item) showArtWhenLoaded(url, item);
-    });
+  showCoverNow(item);
 }
 
 // The file's format under the progress bar ("MP3 · 320 kbps"), like Amazon's
@@ -283,8 +316,18 @@ player.onTrackChange = (item) => {
   paintFallbackArt(item);
   tintForTrack(item);
   scheduleCoverPreload();
-  setTimeout(() => tryOnlineArtFallback(item), 2500);
+  if (hasCoverStore()) showStoredCover(item);
+  else showOneDriveCover(item);
 
+  // Lyrics view (if open) follows track changes rather than snapping back to
+  // album art — same behavior as Spotify/Apple Music when you skip tracks
+  // while reading along.
+  if (lyricsViewActive) showLyricsForCurrentTrack();
+};
+
+// Web version: OneDrive's thumbnail, then an online cover.
+function showOneDriveCover(item) {
+  setTimeout(() => tryOnlineArtFallback(item), 2500);
   getThumbnailUrl(item.id).then((url) => {
     if (currentTrack() !== item) return;
     // An online cover found ahead of time: this song has no cover in OneDrive,
@@ -302,12 +345,7 @@ player.onTrackChange = (item) => {
       navigator.mediaSession.metadata.artwork = [{ src: url, sizes: "512x512", type: "image/jpeg" }];
     }
   });
-
-  // Lyrics view (if open) follows track changes rather than snapping back to
-  // album art — same behavior as Spotify/Apple Music when you skip tracks
-  // while reading along.
-  if (lyricsViewActive) showLyricsForCurrentTrack();
-};
+}
 
 // OneDrive's thumbnail metadata isn't always reliable (same gap we found
 // with artist names) — sometimes it hands back a URL that doesn't actually
@@ -487,7 +525,12 @@ player.onRealTags = (tags) => {
     el.nowPlayingArtist.textContent = tags.artist;
     el.fullArtist.textContent = tags.artist;
   }
-  if (tags.pictureUrl) showArtWhenLoaded(tags.pictureUrl, currentTrack());
+  // The same picture is usually up already, straight from the phone's store.
+  const coverShown = !el.fullArt.classList.contains("hidden") && isPhoneCover(el.fullArt.src);
+  if (tags.pictureUrl && !coverShown) {
+    notYetChecked.delete(currentTrack().id); // this IS the song's own picture
+    showArtWhenLoaded(tags.pictureUrl, currentTrack());
+  }
 
   // player.js only guarantees this fires for whatever's still current, so
   // it's safe to trust currentTrack() here (see the guard in playCurrent).

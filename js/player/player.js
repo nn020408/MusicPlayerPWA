@@ -254,12 +254,12 @@ export async function playCurrent() {
   // Kick off the cover-art fetch immediately, in parallel with the download
   // URL fetch below, instead of waiting until after playback starts — this
   // is what actually determines how fast the art appears in the UI.
-  getThumbnailUrl(item.id);
+  if (!isNative()) getThumbnailUrl(item.id); // the phone has its own cover store (data/covers.js)
   const peekPos = orderPos + 1 < playOrder.length ? orderPos + 1 : repeatMode === "all" ? 0 : -1;
   if (peekPos >= 0) {
     const nextItem = queue[playOrder[peekPos]];
     if (nextItem) {
-      getThumbnailUrl(nextItem.id); // pre-warm cache so skipping feels instant
+      if (!isNative()) getThumbnailUrl(nextItem.id); // pre-warm cache so skipping feels instant
       prefetchDownloadUrl(nextItem); // keeps auto-advance working screen-off — see player/prefetch.js
       prefetchNextTrackBlob(nextItem, item.id); // same goal, stronger guarantee (no-ops on native — see prefetch.js); item.id spares THIS track's own already-prefetched blob, about to be read just below
     }

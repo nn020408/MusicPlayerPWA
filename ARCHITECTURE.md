@@ -46,6 +46,10 @@ Rules of thumb:
   last visit (Graph's delta feed) and applies it to the saved library in one step. The
   bookmark is saved inside the library cache, so the two always match. An answer that
   would drop a large part of the library is never applied; a normal folder scan decides.
+- **Covers.** On the phone, `CoverStore.java` finds each cover once (the picture inside
+  the song, which the player reads anyway) and keeps it in the app's files; `data/covers.js`
+  is the page's way in. Songs without one get an online cover (`data/artwork.js`), kept
+  too. The web version uses OneDrive's thumbnails.
 - **PC shortcut.** `tools/scan-artists.js` reads artists from a local copy of the music
   folder and writes `nubeplayer-artists.json` into it; OneDrive syncs it and
   `data/library.js` (`syncArtistsFile`) fills in almost every artist from that one file.

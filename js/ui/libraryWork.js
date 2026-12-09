@@ -5,6 +5,7 @@
 import { createEmitter } from "../core/events.js";
 import { escapeHtml } from "../core/text.js";
 import { el } from "../core/dom.js";
+import { forgetCovers } from "../data/covers.js";
 import { clearFolderListCache, fetchLatestChangesLink } from "../data/graph.js";
 import { syncLibraryChanges } from "../data/librarySync.js";
 import { getLibraryRootId, isScanning, libraryTracks, loadCachedLibrary, scanLibrary, syncArtistsFile } from "../data/library.js";
@@ -115,6 +116,7 @@ async function checkForNewMusic() {
     const result = await syncLibraryChanges(() => libraryLoaded && run === syncRun);
     if (run !== syncRun || result.status === "skipped") return;
     syncDoneAt = Date.now();
+    forgetCovers(result.touched);
     if (result.status === "needsScan") await rescanLibrary(null, { quiet: true });
     if (result.status !== "changed") return;
     if (result.added) {

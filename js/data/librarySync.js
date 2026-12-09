@@ -74,7 +74,8 @@ function changedFolders(before, after, tree, oldTree) {
   return ids;
 }
 
-// Resolves to { status, added, removed, folderIds }. status:
+// Resolves to { status, added, removed, folderIds, touched }. touched: known songs
+// OneDrive reported as edited (their cover may be new). status:
 //   "same"      nothing changed            "changed"   the library was updated
 //   "needsScan" the answer looked wrong, nothing was applied
 //   "skipped"   the library was replaced meanwhile (rescan, sign-out), nothing applied
@@ -95,7 +96,7 @@ export async function syncLibraryChanges(isCurrent) {
   const full = !link;
   const outdated = () => !isCurrent() || isScanning || librarySyncLink !== startedFrom || getLibraryRootId() !== rootId;
   const nextLink = { rootId, url: answer.link };
-  const same = { status: "same", added: 0, removed: 0, folderIds: new Set() };
+  const same = { status: "same", added: 0, removed: 0, folderIds: new Set(), touched: [] };
   if (!answer.items.length && !full) {
     if (outdated()) return { ...same, status: "skipped" };
     setLibrarySyncLink(nextLink);
@@ -137,6 +138,7 @@ export async function syncLibraryChanges(isCurrent) {
     kept.push(t);
     if (now.name !== t.name || now.parent !== t.folderId) updates.push([t, now]);
   }
+  const touched = full ? [] : kept.filter((t) => songs.has(t.id)).map((t) => t.id);
   const added = [...songs.values()].filter((s) => s && !have.has(s.id) && s.parent in paths);
   const removed = libraryTracks.length - kept.length;
   if (removed && (!kept.length || removed > Math.max(SYNC_MAX_LOSS_SONGS, libraryTracks.length * SYNC_MAX_LOSS_SHARE))) return { ...same, status: "needsScan" };
@@ -149,9 +151,9 @@ export async function syncLibraryChanges(isCurrent) {
   const changed = !!(added.length || removed || updates.length || folderIds.size);
   if (!changed && !full) {
     setLibrarySyncLink(nextLink);
-    return same;
+    return { ...same, touched };
   }
   replaceLibrary([...kept, ...added.map((s) => makeTrack(s, s.parent, null))], paths, nextLink);
   forgetFolderListings(folderIds);
-  return { status: changed ? "changed" : "same", added: added.length, removed, folderIds };
+  return { status: changed ? "changed" : "same", added: added.length, removed, folderIds, touched };
 }

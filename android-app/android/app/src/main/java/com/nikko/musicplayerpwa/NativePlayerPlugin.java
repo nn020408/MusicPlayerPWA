@@ -181,6 +181,12 @@ public class NativePlayerPlugin extends Plugin {
         if (listenerAttachedTo == player) return;
         playerListener = new Player.Listener() {
             @Override
+            public void onTracksChanged(androidx.media3.common.Tracks tracks) {
+                MediaItem item = player.getCurrentMediaItem();
+                if (item != null) CoverStore.offerFromPlayer(item.mediaId, tracks);
+            }
+
+            @Override
             public void onIsPlayingChanged(boolean isPlaying) {
                 JSObject data = new JSObject();
                 data.put("playing", isPlaying);
@@ -451,14 +457,20 @@ public class NativePlayerPlugin extends Plugin {
         });
     }
 
-    // Smart pre-loading for weak signal: a few seconds into each song (so it
-    // never slows down the song starting), the next PRECACHE_AHEAD songs are
-    // downloaded in full into AudioCache, one at a time on their own thread.
-    // A new song change cancels whatever is still downloading and starts over
-    // from the new position; songs already on the phone are skipped. Network
-    // trouble just means it tries again at the next song change.
-    private static final int PRECACHE_AHEAD = 2;
+    // Smart pre-loading for weak signal: the next PRECACHE_AHEAD songs are
+    // downloaded in full into AudioCache, one at a time on their own thread,
+    // the very next one first. Never before the song being played has finished
+    // loading itself (currentSongLoaded), so on a weak signal that one gets the
+    // whole connection. A song change cancels whatever is still downloading and
+    // starts over from the new position; songs already on the phone are
+    // skipped. Network trouble just means it tries again at the next song
+    // change, or when the signal is back (watchForSignal).
+    private static final int PRECACHE_AHEAD = 5;
+    // Stop looking further ahead past this much, so a few very long mixes can't
+    // push the next songs back out of AudioCache. The next 2 always come.
+    private static final long PRECACHE_MAX_BYTES = AudioCache.MAX_BYTES / 2;
     private static final long PRECACHE_DELAY_MS = 6000;
+    private static final long PRECACHE_RECHECK_MS = 1000;
     private final ExecutorService precacheExecutor = Executors.newSingleThreadExecutor();
     private final java.util.concurrent.atomic.AtomicInteger precacheGeneration = new java.util.concurrent.atomic.AtomicInteger();
     private final java.util.Map<String, String> precachedUrls = new java.util.concurrent.ConcurrentHashMap<>();
@@ -468,10 +480,46 @@ public class NativePlayerPlugin extends Plugin {
         int generation = precacheGeneration.incrementAndGet();
         androidx.media3.datasource.cache.CacheWriter running = activePrecache;
         if (running != null) running.cancel();
-        main.postDelayed(() -> {
-            if (generation != precacheGeneration.get()) return; // skipped on since
-            precacheExecutor.execute(() -> precacheUpcoming(generation));
-        }, PRECACHE_DELAY_MS);
+        main.postDelayed(() -> precacheWhenLoaded(generation), PRECACHE_DELAY_MS);
+    }
+
+    private void precacheWhenLoaded(int generation) {
+        if (generation != precacheGeneration.get()) return; // skipped on since
+        if (currentSongLoaded()) precacheExecutor.execute(() -> precacheUpcoming(generation));
+        else main.postDelayed(() -> precacheWhenLoaded(generation), PRECACHE_RECHECK_MS);
+    }
+
+    // Main thread. True when the song being played needs nothing more from the
+    // network for now: loaded to the end, already on the phone, or (a very long
+    // one) loaded as far ahead as the player ever goes. Also when nothing plays.
+    private boolean currentSongLoaded() {
+        ExoPlayer player = currentPlayer();
+        MediaItem item = player != null ? player.getCurrentMediaItem() : null;
+        if (item == null || player.getPlaybackState() == Player.STATE_IDLE || player.getPlaybackState() == Player.STATE_ENDED) return true;
+        long duration = player.getDuration();
+        if (duration > 0 && player.getBufferedPosition() >= duration - 1500) return true;
+        if (!player.isLoading() && player.getTotalBufferedDuration() >= 60_000) return true;
+        return AudioCache.isFullyCached(getContext(), item.mediaId);
+    }
+
+    // For a background thread about to download something that isn't urgent.
+    private void waitForCurrentSong() {
+        while (true) {
+            boolean[] loaded = { true };
+            CountDownLatch checked = new CountDownLatch(1);
+            main.post(() -> {
+                loaded[0] = currentSongLoaded();
+                checked.countDown();
+            });
+            try {
+                checked.await();
+                if (loaded[0]) return;
+                Thread.sleep(PRECACHE_RECHECK_MS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return;
+            }
+        }
     }
 
     private void precacheUpcoming(int generation) {
@@ -480,26 +528,18 @@ public class NativePlayerPlugin extends Plugin {
         NativeQueueManager qm = NativeQueueManager.getInstance(getContext());
         if ("one".equals(qm.getRepeatMode())) return; // the same song repeats: nothing else is coming up
         NativeQueueManager.TrackDescriptor current = qm.getCurrentTrack();
-        // Covers first (tiny): the notification picture and the players' color
-        // (getArtworkPixels) are then instant when you skip, even with no signal.
-        for (int ahead = 1; ahead <= PRECACHE_AHEAD; ahead++) {
-            if (generation != precacheGeneration.get()) return;
-            NativeQueueManager.TrackDescriptor next = qm.peek(ahead);
-            if (next == null) break;
-            if (artworkCache.get(next.id) != null) continue;
-            try {
-                byte[] bytes = NativeGraphClient.downloadThumbnail(getContext(), next.id);
-                if (bytes != null) artworkCache.put(next.id, bytes);
-            } catch (Exception e) {
-                break; // probably no signal right now
-            }
-        }
+        long aheadBytes = 0;
         for (int ahead = 1; ahead <= PRECACHE_AHEAD; ahead++) {
             if (generation != precacheGeneration.get()) return;
             NativeQueueManager.TrackDescriptor next = qm.peek(ahead);
             if (next == null) return;
             if (current != null && next.id.equals(current.id)) continue; // a tiny queue wrapping around
-            if (AudioCache.isFullyCached(getContext(), next.id)) continue;
+            if (ahead > 2 && aheadBytes >= PRECACHE_MAX_BYTES) return;
+            if (AudioCache.isFullyCached(getContext(), next.id)) {
+                aheadBytes += AudioCache.sizeOf(getContext(), next.id);
+                coverBytes(next.id, precachedUrls.get(next.id));
+                continue;
+            }
             try {
                 String known = prefetchedUrlFor(next.id);
                 String url = known != null ? known : NativeGraphClient.resolveDownloadUrlOnce(getContext(), next.id);
@@ -514,6 +554,10 @@ public class NativePlayerPlugin extends Plugin {
                 if (generation != precacheGeneration.get()) return;
                 writer.cache();
                 precachedUrls.put(next.id, url);
+                aheadBytes += AudioCache.sizeOf(getContext(), next.id);
+                // Its cover, straight from the song that's now on the phone: ready
+                // for the notification even if the app's page is asleep.
+                coverBytes(next.id, url);
             } catch (java.io.InterruptedIOException cancelled) {
                 return; // the song changed; the new schedule takes over
             } catch (Exception e) {
@@ -535,6 +579,7 @@ public class NativePlayerPlugin extends Plugin {
                 .setArtist(track.artist)
                 .build();
         MediaItem item = new MediaItem.Builder().setUri(url).setMediaId(track.id).setCustomCacheKey(track.id).setMediaMetadata(metadata).build();
+        CoverStore.setPlaying(track.id, url);
         player.setMediaItem(item, 0);
         player.prepare();
         prefetchNext();
@@ -556,13 +601,25 @@ public class NativePlayerPlugin extends Plugin {
         refreshRealTagsAsync(track, url);
     }
 
-    // The song's cover for the notification card, lock screen and car display.
-    // Fetched here in native code (not handed over by the WebView) so it also
-    // arrives for songs that change while the app is in the background. One
-    // small download per song on its own thread, never delaying playback; the
-    // last few are kept so going back to a song doesn't download it again.
-    private final ExecutorService artworkExecutor = Executors.newSingleThreadExecutor();
+    // The song's cover for the notification card, lock screen and car display
+    // (see CoverStore for where it comes from). Found here in native code (not
+    // handed over by the WebView) so it also arrives for songs that change
+    // while the app is in the background, and never delays playback.
+    //
+    // The song being played has its own threads, so covers being collected for
+    // later (upcoming songs, playlist tiles) can never make it wait.
+    private final ExecutorService artworkExecutor = Executors.newCachedThreadPool();
+    private final ExecutorService laterCoversExecutor = Executors.newFixedThreadPool(2);
     private final android.util.LruCache<String, byte[]> artworkCache = new android.util.LruCache<>(12);
+
+    // Blocking; null when there's no cover (or none right now).
+    private byte[] coverBytes(String itemId, String url) {
+        byte[] bytes = artworkCache.get(itemId);
+        if (bytes != null) return bytes;
+        bytes = CoverStore.find(getContext(), itemId, url).bytes;
+        if (bytes != null) artworkCache.put(itemId, bytes);
+        return bytes;
+    }
 
     private void fetchArtworkAsync(String itemId) {
         if (itemId == null || itemId.isEmpty()) return;
@@ -572,15 +629,56 @@ public class NativePlayerPlugin extends Plugin {
             return;
         }
         artworkExecutor.execute(() -> {
-            try {
-                byte[] bytes = NativeGraphClient.downloadThumbnail(getContext(), itemId);
-                if (bytes == null) return; // no cover: the app icon stays, as before
-                artworkCache.put(itemId, bytes);
-                applyArtwork(itemId, bytes);
-            } catch (Exception e) {
-                Log.w(TAG, "Couldn't load artwork for " + itemId, e);
-            }
+            byte[] bytes = coverBytes(itemId, null);
+            if (bytes != null) applyArtwork(itemId, bytes); // no cover: the app icon stays
         });
+    }
+
+    // A song's cover as a file the page can show. { path, size } when there is
+    // one, { none: true } when the song really has no picture inside, and
+    // nothing when it couldn't be checked right now. now: it's for the song
+    // being played, so it doesn't queue behind covers for later.
+    @PluginMethod
+    public void getCover(PluginCall call) {
+        String itemId = call.getString("itemId");
+        if (itemId == null || itemId.isEmpty()) {
+            call.resolve(new JSObject());
+            return;
+        }
+        if (CoverStore.has(getContext(), itemId)) {
+            call.resolve(coverFile(itemId));
+            return;
+        }
+        boolean now = Boolean.TRUE.equals(call.getBoolean("now", false));
+        (now ? artworkExecutor : laterCoversExecutor).execute(() -> {
+            if (!now && !AudioCache.isFullyCached(getContext(), itemId)) waitForCurrentSong();
+            CoverStore.Result found = CoverStore.find(getContext(), itemId, null);
+            JSObject data = new JSObject();
+            if (CoverStore.has(getContext(), itemId)) data = coverFile(itemId);
+            else if (found.none) data.put("none", true);
+            call.resolve(data);
+        });
+    }
+
+    private JSObject coverFile(String itemId) {
+        java.io.File file = CoverStore.fileFor(getContext(), itemId);
+        JSObject data = new JSObject();
+        data.put("path", file.getAbsolutePath());
+        data.put("size", file.length());
+        return data;
+    }
+
+    // These songs changed in OneDrive: look their covers up again next time.
+    @PluginMethod
+    public void forgetCovers(PluginCall call) {
+        JSArray ids = call.getArray("itemIds", new JSArray());
+        for (int i = 0; i < ids.length(); i++) {
+            String id = ids.optString(i, "");
+            if (id.isEmpty()) continue;
+            artworkCache.remove(id);
+            CoverStore.forget(getContext(), id);
+        }
+        call.resolve();
     }
 
     private void applyArtwork(String itemId, byte[] bytes) {
@@ -602,7 +700,8 @@ public class NativePlayerPlugin extends Plugin {
     // song file -- for a song OneDrive has no thumbnail of, so the
     // notification/lock screen shows the same picture as the app. The app
     // also sends these ahead of time for the next songs, so they're already
-    // here when a song changes with the screen off. JPEG, base64.
+    // here when a song changes with the screen off. JPEG, base64. save: keep it
+    // in CoverStore for good (unless the song already has a cover there).
     @PluginMethod
     public void setArtwork(PluginCall call) {
         String itemId = call.getString("itemId");
@@ -613,6 +712,10 @@ public class NativePlayerPlugin extends Plugin {
         }
         try {
             byte[] bytes = android.util.Base64.decode(data, android.util.Base64.DEFAULT);
+            if (Boolean.TRUE.equals(call.getBoolean("save", false)) && !CoverStore.has(getContext(), itemId)) {
+                byte[] kept = CoverStore.save(getContext(), itemId, bytes);
+                if (kept != null) bytes = kept;
+            }
             artworkCache.put(itemId, bytes);
             applyArtwork(itemId, bytes); // only takes effect if it's the song loaded now
         } catch (IllegalArgumentException e) {
@@ -636,11 +739,7 @@ public class NativePlayerPlugin extends Plugin {
         artworkExecutor.execute(() -> {
             JSObject data = new JSObject();
             try {
-                byte[] bytes = artworkCache.get(itemId);
-                if (bytes == null) {
-                    bytes = NativeGraphClient.downloadThumbnail(getContext(), itemId);
-                    if (bytes != null) artworkCache.put(itemId, bytes);
-                }
+                byte[] bytes = coverBytes(itemId, null);
                 if (bytes != null) {
                     android.graphics.BitmapFactory.Options opts = new android.graphics.BitmapFactory.Options();
                     opts.inSampleSize = 8;
@@ -793,6 +892,7 @@ public class NativePlayerPlugin extends Plugin {
                     MediaItem.Builder itemBuilder = new MediaItem.Builder().setUri(url).setMediaId(itemId).setMediaMetadata(metadata);
                     if (!itemId.isEmpty()) itemBuilder.setCustomCacheKey(itemId); // see AudioCache
                     MediaItem item = itemBuilder.build();
+                    CoverStore.setPlaying(itemId, url);
                     player.setMediaItem(item, resumePositionMs);
                     player.prepare();
                     player.play();

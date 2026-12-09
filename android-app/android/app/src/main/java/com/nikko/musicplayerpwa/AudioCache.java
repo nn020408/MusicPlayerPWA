@@ -62,6 +62,25 @@ final class AudioCache {
         return factory;
     }
 
+    // For peeking into a song (its cover): uses what's stored, never adds to
+    // it, so it can't hold a spot the player wants to write. null if no cache.
+    static synchronized CacheDataSource.Factory readOnlyDataSourceFactory(Context context) {
+        SimpleCache c = cache(context);
+        if (c == null) return null;
+        return new CacheDataSource.Factory()
+                .setCache(c)
+                .setCacheWriteDataSinkFactory(null)
+                .setUpstreamDataSourceFactory(new DefaultDataSource.Factory(context.getApplicationContext()))
+                .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR);
+    }
+
+    // The song's size in bytes, or 0 if it isn't known yet.
+    static long sizeOf(Context context, String itemId) {
+        SimpleCache c = cache(context);
+        if (c == null || itemId == null || itemId.isEmpty()) return 0;
+        return Math.max(0, ContentMetadata.getContentLength(c.getContentMetadata(itemId)));
+    }
+
     // The whole song is on the phone (it can play with no signal at all).
     static boolean isFullyCached(Context context, String itemId) {
         SimpleCache c = cache(context);

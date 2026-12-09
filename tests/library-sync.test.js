@@ -71,6 +71,7 @@ async function started() {
   e.answer = () => ({ value: [song("d", "rock"), song("a", "live", "A renamed.mp3"), gone("c")], link: "LINK4" });
   r = await e.sync();
   check("added, renamed + moved and deleted songs are applied", r.added === 1 && r.removed === 1 && e.names() === "A renamed.mp3,b.mp3,d.mp3", e.names());
+  check("edited songs are reported, so their covers get refreshed", r.touched.join() === "a", r.touched.join());
   const a = e.run("libraryTracks.find((t) => t.id === 'a')");
   check("a renamed song keeps its artist and is still the same object", a === before && a.audio.artist === "Artist a" && a.folderId === "live" && a.indexed);
   check("...and is found by its new name and its artist", e.run("searchLibrary('renamed artist').length") === 1);
