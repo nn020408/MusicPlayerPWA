@@ -42,6 +42,10 @@ Rules of thumb:
   background (`data/id3.js` reads only the tag header; `data/indexKeepAlive.js` and the
   Android foreground service keep it running with the screen off). Search is
   in-memory over both.
+- **New music, by itself.** `data/librarySync.js` asks OneDrive what changed since the
+  last visit (Graph's delta feed) and applies it to the saved library in one step. The
+  bookmark is saved inside the library cache, so the two always match. An answer that
+  would drop a large part of the library is never applied; a normal folder scan decides.
 - **PC shortcut.** `tools/scan-artists.js` reads artists from a local copy of the music
   folder and writes `nubeplayer-artists.json` into it; OneDrive syncs it and
   `data/library.js` (`syncArtistsFile`) fills in almost every artist from that one file.

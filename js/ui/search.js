@@ -4,9 +4,9 @@
 import { escapeHtml } from "../core/text.js";
 import { el } from "../core/dom.js";
 import { getArtists, searchArtists, searchLibrary, songsByArtistKey } from "../data/library.js";
-import { indexCounts, isIndexing } from "../data/indexer.js";
+import { indexCounts } from "../data/indexer.js";
 import { playCurrent, setQueue } from "../player/player.js";
-import { ensureLibraryLoaded, indexState, kickOffIndexing, libraryEvents, libraryLoaded } from "./libraryWork.js";
+import { ensureLibraryLoaded, indexState, isIndexPaused, libraryEvents, libraryLoaded } from "./libraryWork.js";
 import { MIC_ROW_SVG } from "./icons.js";
 import { trackRow } from "./trackRow.js";
 import { openDetailList } from "./detailOverlay.js";
@@ -14,11 +14,11 @@ import { openTrackActionsModal } from "./trackActions.js";
 
 // One box matches song name and artist (accent-insensitive, any word order).
 // Results come in sections: matching artists first, then songs. With nothing
-// typed, the Artists view is one tap away, with an honest indexing progress
-// line while artist names are still being read in the background.
+// typed, the Artists view is one tap away, with a short note while artist names
+// are still being read in the background.
 const SEARCH_SONG_LIMIT = 200;
 
-let searchView = "home"; // home | artists | results — what "Refresh" should redraw
+let searchView = "home"; // home | artists | results — what is on screen now
 
 el.searchBtn.addEventListener("click", async () => {
   el.searchOverlay.classList.remove("hidden");
@@ -42,19 +42,15 @@ el.searchInput.addEventListener("input", () => {
   searchDebounceTimer = setTimeout(runSearch, 150);
 });
 
-// Shown above search home / the Artists view / results while indexing isn't
-// finished. Empty string (and the element hides itself via :empty) once every
-// song has been read.
+// Shown above search home / the Artists view / results while artists are still
+// being read. No counts and nothing to press: it happens by itself (the details
+// are in Settings > Library). Empty string (and the element hides itself via
+// :empty) when there's nothing to say.
 function indexBannerHtml() {
   const { done, total } = indexCounts();
-  if (!total || done >= total) return "";
-  const pct = Math.round((done / total) * 100);
-  const nums = `${done.toLocaleString()} of ${total.toLocaleString()} songs (${pct}%)`;
-  if (isIndexing) {
-    const pause = indexState === "throttled" ? " (easing off for a moment, OneDrive pushed back)" : "";
-    return `Reading artist names… ${nums}${pause} <button class="text-btn accent" data-act="refresh">Refresh</button>`;
-  }
-  return `Artist indexing paused: ${nums} <button class="text-btn accent" data-act="resume">Resume</button>`;
+  if (!total || done >= total || indexState === "done") return "";
+  if (isIndexPaused()) return "Some artists are missing because reading them is paused. You can resume it in Settings > Library.";
+  return "Artists are still filling in by themselves, so some may be missing for now.";
 }
 
 function updateIndexBanner() {
@@ -62,7 +58,29 @@ function updateIndexBanner() {
   if (banner) banner.innerHTML = indexBannerHtml();
 }
 
-libraryEvents.on("indexProgress", updateIndexBanner);
+// The artist list grows by itself while artists are being read: at most every
+// few seconds, and only while it's scrolled to the top, so rows never jump
+// around while you're looking for someone further down.
+const ARTISTS_REDRAW_MS = 4000;
+let artistsDrawnAt = 0;
+let artistsDrawnCount = 0;
+
+function refreshArtistsOnScreen(finished) {
+  if (el.searchOverlay.classList.contains("hidden") || el.searchInput.value.trim() || searchView === "results") return;
+  if (el.searchResults.scrollTop > 0) return;
+  if (!finished && Date.now() - artistsDrawnAt < ARTISTS_REDRAW_MS) return;
+  if (getArtists().length === artistsDrawnCount) return;
+  if (searchView === "artists") renderArtistsView();
+  else renderSearchHome();
+}
+
+libraryEvents.on("indexProgress", () => {
+  updateIndexBanner();
+  refreshArtistsOnScreen(indexState === "done");
+});
+
+// Scrolled back up: show what came in meanwhile.
+el.searchResults.addEventListener("scroll", () => refreshArtistsOnScreen(true), { passive: true });
 
 libraryEvents.on("scanned", () => {
   if (!el.searchOverlay.classList.contains("hidden") && !el.searchInput.value.trim()) renderSearchHome();
@@ -88,6 +106,8 @@ function artistRowHtml(a) {
 function renderSearchHome() {
   searchView = "home";
   const n = getArtists().length;
+  artistsDrawnAt = Date.now();
+  artistsDrawnCount = n;
   const sub = n ? `${n.toLocaleString()} artist${n === 1 ? "" : "s"}` : "Filling in as songs are read";
   el.searchResults.innerHTML = `<div id="index-banner" class="index-banner">${indexBannerHtml()}</div>
     <div class="row" data-act="artists">
@@ -110,6 +130,8 @@ export function handleSearchBack() {
 function renderArtistsView() {
   searchView = "artists";
   const artists = getArtists();
+  artistsDrawnAt = Date.now();
+  artistsDrawnCount = artists.length;
   el.searchResults.innerHTML = `<div class="toolbar"><button class="text-btn" data-act="back">‹ Back</button></div>
     <div id="index-banner" class="index-banner">${indexBannerHtml()}</div>
     ${artists.length ? artists.map(artistRowHtml).join("") : `<p class="status-msg">No artists yet. They appear as songs are read.</p>`}`;
@@ -133,12 +155,6 @@ el.searchResults.addEventListener("click", (e) => {
   const act = target.dataset.act;
   if (act === "artists") renderArtistsView();
   else if (act === "back") renderSearchHome();
-  else if (act === "resume") kickOffIndexing(true);
-  else if (act === "refresh") {
-    if (searchView === "artists") renderArtistsView();
-    else if (searchView === "home") renderSearchHome();
-    else runSearch();
-  }
 });
 
 function runSearch() {
@@ -151,15 +167,7 @@ function runSearch() {
   searchView = "results";
   const artists = searchArtists(query).slice(0, 5);
   const songs = searchLibrary(query);
-  const { done, total } = indexCounts();
-  el.searchResults.innerHTML = "";
-
-  if (total > 0 && done < total) {
-    el.searchResults.insertAdjacentHTML(
-      "beforeend",
-      `<div id="index-banner" class="index-banner">Artist info is still loading (${done.toLocaleString()} of ${total.toLocaleString()} songs), so artist results may be incomplete. <button class="text-btn accent" data-act="refresh">Search again</button></div>`
-    );
-  }
+  el.searchResults.innerHTML = `<div id="index-banner" class="index-banner">${indexBannerHtml()}</div>`;
   if (!artists.length && !songs.length) {
     el.searchResults.insertAdjacentHTML("beforeend", `<p class="status-msg">No matches.</p>`);
     return;

@@ -42,7 +42,11 @@ const TRUNCATE_PREFETCH = new Set();
 // just gracefully give up on.
 const TRUNCATE_PREFETCH_COUNT = new Map();
 
+// what OneDrive's "what changed" feed answers: set CHANGES.page to a Graph page
+const CHANGES = { page: {} };
+
 function graphResponse(url) {
+  if (url.includes("/delta")) return CHANGES.page;
   const m = /\/me\/drive\/(?:root|items\/([^/?]+))(?:\/children)?/.exec(url);
   if (/\/thumbnails/.test(url)) return { value: [] };
   if (m && /\/children/.test(url)) {
@@ -199,4 +203,4 @@ async function startApp({ returning = true } = {}) {
   };
 }
 
-module.exports = { startApp, savedLibrary, TREE, GONE, FAIL_DELETE, DELETED, TRUNCATE_PREFETCH, TRUNCATE_PREFETCH_COUNT };
+module.exports = { startApp, savedLibrary, TREE, CHANGES, GONE, FAIL_DELETE, DELETED, TRUNCATE_PREFETCH, TRUNCATE_PREFETCH_COUNT };

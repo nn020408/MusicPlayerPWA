@@ -6,9 +6,10 @@ import { listFolder, retryWithBackoff } from "../data/graph.js";
 import { runWithConcurrency } from "../data/library.js";
 import { setIndexPriorityFolder } from "../data/indexer.js";
 import { playCurrent, setQueue } from "../player/player.js";
-import { currentFolder, currentTracks, folderStack, pushFolder, replaceFolderStack, setListing, truncateFolderStack } from "../state/browse.js";
+import { currentFolder, currentFolders, currentTracks, folderStack, pushFolder, replaceFolderStack, setListing, truncateFolderStack } from "../state/browse.js";
 import { enterSelectMode, exitSelectMode, selectMode, setupLongPress, toggleItemSelection } from "./select.js";
 import { FOLDER_ROW_SVG } from "./icons.js";
+import { libraryEvents } from "./libraryWork.js";
 import { trackRow } from "./trackRow.js";
 import { openFolderActionsModal } from "./folderActions.js";
 import { openTrackActionsModal } from "./trackActions.js";
@@ -131,6 +132,23 @@ export function reloadCurrentFolder() {
   const folder = currentFolder();
   if (folder) openFolder(folder.id, false);
 }
+
+// OneDrive had changes while the app was open. If the folder on screen really
+// looks different now, it's redrawn -- but only while sitting at the top of the
+// list and not selecting, so nothing ever moves under your finger. Otherwise
+// it's up to date the next time it's opened.
+libraryEvents.on("changed", async (folderIds) => {
+  const folder = currentFolder();
+  if (!folder || !folderIds.has(folder.id)) return;
+  const sameItems = (a, b) => a.length === b.length && a.every((x, i) => x.id === b[i].id && x.name === b[i].name);
+  try {
+    const { folders, tracks } = await listFolder(folder.id, { priority: "low" });
+    if (currentFolder()?.id !== folder.id || selectMode || el.fileList.scrollTop > 0) return;
+    if (!sameItems(folders, currentFolders) || !sameItems(tracks, currentTracks)) reloadCurrentFolder();
+  } catch {
+    // no signal: the folder stays as it is
+  }
+});
 
 // Drops one song's row right away after it's deleted — no network round trip,
 // so no spinner/blank-list flash. reloadCurrentFolder() was tried here first,

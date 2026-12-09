@@ -65,12 +65,16 @@ const check = (name, ok, detail = "") => {
   $$("#fp-file-list .folder-row").find((r) => r.textContent.includes("Pop")).click();
   await sleep(300);
   $("#fp-use-here-btn").click();
+  await sleep(60);
+  const setupSaid = $("#toast").textContent;
   await sleep(600);
   check("onboarding: 'Use this folder' closes the picker and shows that folder", hidden("#folder-picker-overlay") && $$("#file-list .track-row").length === 3, $("#breadcrumb").textContent.replace(/\s+/g, " ").trim());
   check("onboarding: the choice is remembered", JSON.parse(window.localStorage.getItem("defaultFolderPath")).some((f) => f.name === "Pop"));
   check("onboarding: the welcome guide is marked as seen", window.localStorage.getItem("introSeenV1") === "1");
   await sleep(700);
   const cache = JSON.parse(window.localStorage.getItem("libraryIndexCache") || "null");
+  check("onboarding: setup is one calm message, no counts", setupSaid === "Setting up your library. You can start listening now." || setupSaid === "Your library is ready: 3 songs", setupSaid);
+  check("onboarding: the thin line is gone once the songs are listed", hidden("#setup-line") && $("#toast").textContent === "Your library is ready: 3 songs", $("#toast").textContent);
   check("onboarding: the library of that folder was scanned in the background", !!cache && cache.tracks.length === 3, cache ? cache.tracks.length + " songs" : "no cache");
 
   const errors = JSON.parse(window.localStorage.getItem("errorLog") || "[]").filter((e) => e.time >= startedAt);

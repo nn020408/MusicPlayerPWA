@@ -20,7 +20,10 @@ export const DEFAULT_FOLDER_KEY = "defaultFolderPath"; // shared with the Folder
 export let libraryTracks = [];
 // folderId -> path relative to the library root ("" for the root itself),
 // recorded by scanLibrary() so songs can be matched to the PC-made artists file.
-let libraryFolderPaths = {};
+export let libraryFolderPaths = {};
+// OneDrive's bookmark for "what changed since?" ({ rootId, url } or null), used by
+// librarySync.js. Saved together with the songs, so the two always match.
+export let librarySyncLink = null;
 export let isScanning = false;
 
 export function getLibraryRootId() {
@@ -61,6 +64,7 @@ export function loadCachedLibrary() {
     if (parsed.rootId !== getLibraryRootId()) return false; // stale — root folder changed
     libraryTracks = parsed.tracks;
     libraryFolderPaths = parsed.folderPaths || {};
+    librarySyncLink = (parsed.folderPaths && parsed.syncLink) || null;
     invalidateArtistsCache();
     return true;
   } catch {
@@ -72,7 +76,7 @@ export function cacheLibrary(rootId) {
   try {
     localStorage.setItem(
       LIBRARY_CACHE_KEY,
-      JSON.stringify({ rootId, tracks: libraryTracks, folderPaths: libraryFolderPaths, scannedAt: Date.now(), version: LIBRARY_CACHE_VERSION })
+      JSON.stringify({ rootId, tracks: libraryTracks, folderPaths: libraryFolderPaths, syncLink: librarySyncLink, scannedAt: Date.now(), version: LIBRARY_CACHE_VERSION })
     );
     return true;
   } catch (err) {
@@ -89,8 +93,25 @@ export function resetLibrary() {
   localStorage.removeItem(LIBRARY_CACHE_KEY);
   libraryTracks = [];
   libraryFolderPaths = {};
+  librarySyncLink = null;
   artistsFileSync = null;
   invalidateArtistsCache();
+}
+
+// Remembered in memory only: it's saved with the next real change (saving the
+// whole library just for this would be wasted work, and an older bookmark works too).
+export function setLibrarySyncLink(link) {
+  librarySyncLink = link;
+}
+
+// Swaps in the library as librarySync.js worked it out, and saves it.
+export function replaceLibrary(tracks, folderPaths, syncLink) {
+  libraryTracks = tracks;
+  libraryFolderPaths = folderPaths;
+  librarySyncLink = syncLink;
+  artistsFileSync = null; // new songs may be in the artists file
+  invalidateArtistsCache();
+  cacheLibrary(getLibraryRootId());
 }
 
 // ---------- Text helpers ----------
@@ -115,7 +136,7 @@ export function buildSearchText(name, artist) {
 // cheap even while you're typing.
 //   prior: Map(id -> artist) of songs a previous scan already indexed, so a
 //   rescan (e.g. after adding new songs) doesn't throw that work away.
-function makeTrack(t, folderId, prior) {
+export function makeTrack(t, folderId, prior) {
   const known = prior && prior.has(t.id);
   const artist = known ? prior.get(t.id) : (t.audio && t.audio.artist) || "";
   const track = {
@@ -127,6 +148,14 @@ function makeTrack(t, folderId, prior) {
   };
   if (known || artist) track.indexed = true;
   return track;
+}
+
+// A song that was renamed or moved in OneDrive. Changed in place, because the
+// artist reader may be holding this same object right now.
+export function renameTrack(track, name, folderId) {
+  track.name = name;
+  track.folderId = folderId;
+  track._searchText = buildSearchText(name, track.audio && track.audio.artist);
 }
 
 // Lightweight copy of an existing track, used for saved playback state.
@@ -203,7 +232,9 @@ function isWithin(path, base) {
 // Scans the whole library, or only one part of it: `scope` = { folderId, path }
 // re-reads that folder and everything beneath it. Only that part is replaced —
 // the rest of the library is kept as it is, so a small refresh stays small.
-export async function scanLibrary(onProgress, scope = null) {
+// getSyncLink: fetches OneDrive's bookmark just before a full scan (see
+// librarySync.js). Asked for in here so the scan already counts as running.
+export async function scanLibrary(onProgress, scope = null, getSyncLink = null) {
   if (isScanning) return libraryTracks;
   isScanning = true;
   scanAbortController = new AbortController();
@@ -238,6 +269,7 @@ export async function scanLibrary(onProgress, scope = null) {
   }
 
   try {
+    const syncLink = getSyncLink && !scope ? await getSyncLink() : null;
     await runWithConcurrency(SCAN_CONCURRENCY, [startId], handleFolder);
     // A stopped-mid-scan result is necessarily incomplete — better to keep
     // whatever the library already had (from before this scan started) than
@@ -250,6 +282,7 @@ export async function scanLibrary(onProgress, scope = null) {
         // knew about can't be matched, so merging would keep them).
         libraryTracks = tracks;
         libraryFolderPaths = folderPaths;
+        librarySyncLink = syncLink;
       } else {
         const replaced = new Set(Object.keys(libraryFolderPaths).filter((id) => isWithin(libraryFolderPaths[id], startPath)));
         replaced.add(startId);

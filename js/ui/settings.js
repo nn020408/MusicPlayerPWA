@@ -6,7 +6,7 @@ import { el } from "../core/dom.js";
 import { getLibraryRootLabel, resetLibrary } from "../data/library.js";
 import { isLibraryWorkActive, resetIndexState } from "../data/indexer.js";
 import { showToast } from "./toast.js";
-import { libraryEvents, markLibraryStale, rescanLibrary, stopLibraryWorkAndWait, updateRescanButtonUI } from "./libraryWork.js";
+import { kickOffIndexing, libraryEvents, markLibraryStale, rescanLibrary, stopLibraryWorkAndWait, updateRescanButtonUI } from "./libraryWork.js";
 import { openFolderPicker } from "./folderPicker.js";
 import { renderThemeList } from "./themes.js";
 
@@ -65,8 +65,10 @@ el.resetLibraryBtn.addEventListener("click", async () => {
   el.scanStatus.textContent = "";
   libraryEvents.emit("reset");
   showToast("Starting from zero…");
-  rescanLibrary(); // scans from nothing, then kicks off artist indexing when done
+  rescanLibrary(null, { setup: true }); // scans from nothing, then kicks off artist indexing when done
 });
+
+el.resumeArtistsBtn.addEventListener("click", () => kickOffIndexing(true));
 
 el.rescanLibraryBtn.addEventListener("click", () => {
   // Same button doubles as Stop while something's already running — see

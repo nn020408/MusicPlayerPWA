@@ -326,6 +326,11 @@ button { font-family: inherit; }
 
 /* Pull down from the top of the folder list to refresh: the strip grows with the
    pull, then spins while the library is re-read (see ui/pullToRefresh.js). */
+/* First setup of a library: a thin moving line above the folder list. Only
+   transform is animated, so it costs nothing while scrolling or playing. */
+.setup-line { height: 2px; overflow: hidden; flex-shrink: 0; }
+.setup-line::before { content: ""; display: block; width: 35%; height: 100%; background: var(--accent); animation: setup-slide 1.6s ease-in-out infinite; }
+@keyframes setup-slide { from { transform: translateX(-100%); } to { transform: translateX(290%); } }
 .pull-refresh { height: 0; overflow: hidden; display: flex; align-items: center; justify-content: center; gap: 8px; flex-shrink: 0; }
 .pull-refresh.animating { transition: height 0.2s ease; }
 .pull-refresh-icon { font-size: 22px; color: var(--text-dim); line-height: 1; }

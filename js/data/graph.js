@@ -88,6 +88,59 @@ export function clearFolderListCache() {
   folderListCache.clear();
 }
 
+// Forgets only these folders' listings (something in them changed).
+export function forgetFolderListings(folderIds) {
+  for (const id of folderIds) folderListCache.delete(id);
+}
+
+// ---------- "What changed since last time?" ----------
+
+const driveItemPath = (id) => (id === "root" ? "/me/drive/root" : `/me/drive/items/${id}`);
+
+// A bookmark for "now", without listing anything: later, fetchChanges(id, link)
+// reports only what happened after it.
+export async function fetchLatestChangesLink(folderId) {
+  const data = await graphGet(`${driveItemPath(folderId)}/delta?token=latest`, { priority: "low" });
+  return data["@odata.deltaLink"] || null;
+}
+
+// Everything that changed under a folder since `link` (or, with no link, all
+// that's in it). Resolves to { items, link } only when every page has arrived;
+// an incomplete or odd answer throws, so it can never look like "all deleted".
+export async function fetchChanges(folderId, link) {
+  const items = [];
+  let next = link || `${driveItemPath(folderId)}/delta`;
+  for (;;) {
+    const url = next;
+    const page = await retryWithBackoff(() => graphGet(url, { priority: "low" }), {
+      maxAttempts: 4,
+      shouldRetry: (err) => !err.status || err.status === 429 || err.status >= 500,
+    });
+    if (!Array.isArray(page.value)) throw new Error("OneDrive sent an unexpected list of changes");
+    // Only the few fields needed: the full items of a big library are many MB.
+    for (const i of page.value) {
+      items.push({
+        id: i.id,
+        name: i.name,
+        parent: i.parentReference && i.parentReference.id,
+        deleted: !!i.deleted,
+        isFolder: !!i.folder,
+        isAudio: !!(i.file && i.file.mimeType && i.file.mimeType.startsWith("audio/")),
+        audio: i.audio,
+      });
+    }
+    if (page["@odata.deltaLink"]) return { items, link: page["@odata.deltaLink"] };
+    next = page["@odata.nextLink"];
+    if (!next) throw new Error("OneDrive's list of changes ended early");
+  }
+}
+
+// The id OneDrive itself uses for an item ("root" is only a nickname).
+export async function fetchItemId(itemId) {
+  const data = await graphGet(driveItemPath(itemId), { priority: "low" });
+  return data.id || itemId;
+}
+
 // List the contents of a OneDrive folder ("root" for the top level).
 // Note: deliberately no $select here — on personal OneDrive accounts,
 // $select unreliably drops the @microsoft.graph.downloadUrl annotation, and

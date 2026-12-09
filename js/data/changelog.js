@@ -5,6 +5,14 @@
 // the user about, skip ones that are purely internal.
 export const CHANGELOG = [
   {
+    version: "v211",
+    items: [
+      "New songs show up by themselves: the app asks OneDrive what changed when you open it or come back to it. Renamed, moved and deleted songs are picked up too.",
+      "Calmer first setup: one short message and a thin line instead of scan counts, and you can start listening right away.",
+      "The Artists list fills in by itself. Stop and Resume are now only in Settings > Library.",
+    ],
+  },
+  {
     version: "v210",
     items: [
       "Sharper covers in the big player (OneDrive's large picture instead of the medium one).",

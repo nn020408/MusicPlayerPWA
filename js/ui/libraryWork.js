@@ -5,8 +5,9 @@
 import { createEmitter } from "../core/events.js";
 import { escapeHtml } from "../core/text.js";
 import { el } from "../core/dom.js";
-import { clearFolderListCache } from "../data/graph.js";
-import { isScanning, libraryTracks, loadCachedLibrary, scanLibrary, syncArtistsFile } from "../data/library.js";
+import { clearFolderListCache, fetchLatestChangesLink } from "../data/graph.js";
+import { syncLibraryChanges } from "../data/librarySync.js";
+import { getLibraryRootId, isScanning, libraryTracks, loadCachedLibrary, scanLibrary, syncArtistsFile } from "../data/library.js";
 import { syncIndexKeepAlive } from "../data/indexKeepAlive.js";
 import { isIndexing, isLibraryWorkActive, startIndexing, stopLibraryWork } from "../data/indexer.js";
 import { showToast } from "./toast.js";
@@ -18,6 +19,7 @@ export let libraryLoaded = false;
 //   "indexProgress" - artist reading advanced (or its state changed)
 //   "scanned"       - a folder scan finished       "scanFailed" - it didn't
 //   "reset"         - the library was wiped to start again
+//   "changed"       - OneDrive had changes (a Set of the folder ids they are in)
 export const libraryEvents = createEmitter();
 
 // ---------- Library scan (powers Search — the main view itself is folder browsing) ----------
@@ -26,12 +28,14 @@ export const libraryEvents = createEmitter();
 // of each kicking off its own — that was the cause of a second "Scanning…"
 // toast firing if you opened Search while the automatic scan was still running.
 let libraryLoadPromise = null;
+let setupFailed = false; // the first setup was cut short: try again when the app or the network is back
 
 // The library was replaced or wiped (new folder, restore, reset, sign-out): the
 // next ensureLibraryLoaded() must load it again. forgetLoad also drops a load
 // that is still in flight.
 export function markLibraryStale({ forgetLoad = false } = {}) {
   libraryLoaded = false;
+  setupFailed = false;
   if (forgetLoad) libraryLoadPromise = null;
 }
 
@@ -49,9 +53,10 @@ export async function ensureLibraryLoaded() {
   if (loadCachedLibrary()) {
     libraryLoaded = true;
     kickOffIndexing(); // picks up wherever a previous session left off
+    setTimeout(checkForNewMusic, SYNC_AFTER_OPEN_MS);
     return;
   }
-  libraryLoadPromise = rescanLibrary().finally(() => {
+  libraryLoadPromise = rescanLibrary(null, { setup: true }).finally(() => {
     libraryLoadPromise = null;
   });
   await libraryLoadPromise;
@@ -78,8 +83,11 @@ export function kickOffIndexing(force) {
 // returns, so nobody has to reopen Settings to restart it. Not after the user
 // pressed Stop, and not while data saver is holding it back.
 function resumeIndexingIfWanted() {
-  if (document.hidden || !libraryLoaded) return;
-  if (indexState === "stopped" || indexState === "datasaver") return;
+  if (document.hidden) return;
+  if (setupFailed && navigator.onLine !== false) ensureLibraryLoaded();
+  if (!libraryLoaded) return;
+  checkForNewMusic();
+  if (isIndexPaused()) return;
   kickOffIndexing();
 }
 
@@ -87,10 +95,50 @@ document.addEventListener("visibilitychange", resumeIndexingIfWanted);
 
 window.addEventListener("online", resumeIndexingIfWanted);
 
+// ---------- New music, by itself (data/librarySync.js) ----------
+// Asked a few seconds after opening the app (never competing with the first
+// screen or the first song), and when coming back to it or getting signal again.
+const SYNC_AFTER_OPEN_MS = 5000;
+const SYNC_EVERY_MS = 5 * 60 * 1000;
+const SYNC_STUCK_MS = 3 * 60 * 1000; // a check Android froze in the background: give up on it and start another
+let syncRun = 0;
+let syncRunningSince = 0;
+let syncDoneAt = 0;
+
+async function checkForNewMusic() {
+  const now = Date.now();
+  if (!libraryLoaded || isScanning || document.hidden || navigator.onLine === false) return;
+  if (now - syncDoneAt < SYNC_EVERY_MS || now - syncRunningSince < SYNC_STUCK_MS) return;
+  const run = ++syncRun;
+  syncRunningSince = now;
+  try {
+    const result = await syncLibraryChanges(() => libraryLoaded && run === syncRun);
+    if (run !== syncRun || result.status === "skipped") return;
+    syncDoneAt = Date.now();
+    if (result.status === "needsScan") await rescanLibrary(null, { quiet: true });
+    if (result.status !== "changed") return;
+    if (result.added) {
+      showToast(`${result.added.toLocaleString()} new song${result.added === 1 ? "" : "s"} added to your library`);
+      if (!isIndexPaused()) kickOffIndexing();
+    }
+    libraryEvents.emit("changed", result.folderIds);
+  } catch (err) {
+    console.warn("Couldn't check OneDrive for new music, trying again later", err);
+  } finally {
+    if (run === syncRun) syncRunningSince = 0;
+  }
+}
+
+// Artist reading is waiting for the user: they pressed Stop, or data saver is on.
+export function isIndexPaused() {
+  return indexState === "stopped" || indexState === "datasaver";
+}
+
 function onIndexProgress({ done, total, state, retryInSeconds }) {
   indexState = state;
   const pct = total ? Math.round((done / total) * 100) : 0;
   syncIndexKeepAlive(state, done, total, pct);
+  el.resumeArtistsBtn.classList.toggle("hidden", !isIndexPaused() || done >= total);
   if (state === "running") {
     el.scanStatus.textContent = `Reading artist names in the background… ${done} of ${total} songs (${pct}%)`;
   } else if (state === "throttled") {
@@ -101,9 +149,9 @@ function onIndexProgress({ done, total, state, retryInSeconds }) {
         ? `Artists ready — all ${total} songs indexed.`
         : `Artists read for ${done} of ${total} songs. The rest will be retried next time you open the app.`;
   } else if (state === "stopped") {
-    el.scanStatus.textContent = `Artist indexing stopped at ${pct}%. It resumes next time you open the app, or tap Resume in Search > Artists.`;
+    el.scanStatus.textContent = `Artist indexing stopped at ${pct}%. It resumes next time you open the app, or tap Resume reading artists.`;
   } else if (state === "datasaver") {
-    el.scanStatus.textContent = "Artist indexing is paused because data saver is on. Tap Resume in Search > Artists to run it anyway.";
+    el.scanStatus.textContent = "Artist indexing is paused because data saver is on. Tap Resume reading artists to run it anyway.";
   }
   libraryEvents.emit("indexProgress");
 }
@@ -139,14 +187,30 @@ function setScanProgressUI(html) {
   }
 }
 
+const SETUP_TEXT = "Setting up your library. You can start listening now.";
+
+// OneDrive's bookmark for this moment, so the next check for new music starts
+// from here. Not worth waiting for on a bad connection: without it, that check
+// simply compares the full list once.
+function currentSyncLink() {
+  const rootId = getLibraryRootId();
+  const asked = fetchLatestChangesLink(rootId).then((url) => (url ? { rootId, url } : null)).catch(() => null);
+  return Promise.race([asked, new Promise((r) => setTimeout(() => r(null), 5000))]);
+}
+
+// setup: the first scan of a new library, shown as one calm message and a thin
+// line instead of counts. quiet: nobody asked for it, so no messages at all.
 // scope (optional): { folderId, path } to refresh only that folder and everything
 // beneath it; omit it to rescan the whole library (Settings' "Rescan library").
-export async function rescanLibrary(scope = null) {
+export async function rescanLibrary(scope = null, { setup = false, quiet = false } = {}) {
   // A scan already in progress (e.g. triggered elsewhere) would otherwise
   // keep running alongside this new one, both racing to write libraryTracks.
   await stopLibraryWorkAndWait();
   clearFolderListCache(); // otherwise "rescan" would just re-read cached folder data
-  showToast("Scanning your music for search…");
+  const say = (text, duration) => quiet || showToast(text, duration);
+  if (setup) setupFailed = false;
+  if (setup) el.setupLine.classList.remove("hidden");
+  say(setup ? SETUP_TEXT : "Scanning your music for search…", setup ? 6000 : undefined);
   updateRescanButtonUI();
   // The counts of the part being scanned (the whole library, or just the scope) —
   // the last progress report of the scan holds its final totals.
@@ -155,11 +219,13 @@ export async function rescanLibrary(scope = null) {
   const onProgress = (folders, tracks, warning) => {
     finalFolderCount = folders;
     finalSongCount = tracks;
+    if (setup) return setScanProgressUI(`<span class="spinner"></span>${escapeHtml(SETUP_TEXT)}`);
     const msg = `Scanning for search… ${folders} folder${folders === 1 ? "" : "s"}, ${tracks} song${tracks === 1 ? "" : "s"} found`;
     setScanProgressUI(`<span class="spinner"></span>${escapeHtml(warning ? `${msg} (${warning})` : msg)}`);
   };
   try {
-    await scanLibrary(onProgress, scope);
+    await scanLibrary(onProgress, scope, currentSyncLink);
+    if (!scope) syncDoneAt = Date.now();
     libraryLoaded = true;
     const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
     const libraryNote = `library: ${plural(libraryTracks.length, "song")}`;
@@ -168,14 +234,16 @@ export async function rescanLibrary(scope = null) {
       : `Search ready — ${plural(finalFolderCount, "folder")}, ${plural(libraryTracks.length, "song")} found`;
     el.scanStatus.textContent = summary;
     libraryEvents.emit("scanned");
-    showToast(summary);
+    say(setup && libraryTracks.length ? `Your library is ready: ${libraryTracks.length.toLocaleString()} songs` : summary);
     kickOffIndexing();
   } catch (err) {
     console.error(err);
     el.scanStatus.textContent = "Scan failed: " + (err.message || err);
     libraryEvents.emit("scanFailed");
-    showToast("Couldn't finish scanning your library");
+    if (setup) setupFailed = true;
+    say(setup ? "Setup was interrupted. It carries on by itself when you're back online." : "Couldn't finish scanning your library");
   } finally {
+    if (setup) el.setupLine.classList.add("hidden");
     updateRescanButtonUI();
   }
 }

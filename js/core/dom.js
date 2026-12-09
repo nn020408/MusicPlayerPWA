@@ -58,6 +58,8 @@ export const el = {
   settingsAccountBackBtn: document.getElementById("settings-account-back-btn"),
   libraryRootLabel: document.getElementById("library-root-label"),
   changeFolderBtn: document.getElementById("change-folder-btn"),
+  resumeArtistsBtn: document.getElementById("resume-artists-btn"),
+  setupLine: document.getElementById("setup-line"),
   rescanLibraryBtn: document.getElementById("rescan-library-btn"),
   resetLibraryBtn: document.getElementById("reset-library-btn"),
   backupBtn: document.getElementById("backup-btn"),
