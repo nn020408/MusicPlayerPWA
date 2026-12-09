@@ -666,6 +666,38 @@ body.settings-open #now-playing-bar, body.settings-open #tab-bar { display: none
 .settings-category-row .row-name { flex: 1; }
 .settings-category-row .row-chevron { color: var(--text-dim); font-size: 20px; flex-shrink: 0; }
 .settings-hint { font-size: 13px; color: var(--text-dim); line-height: 1.4; }
+/* A setting: its name, and a line saying what it does or how it's set now. */
+.setting-row, .setting-info { display: flex; flex-direction: column; gap: 4px; width: 100%; padding: 14px 0; text-align: left; border: none; border-bottom: 1px solid var(--border); }
+.setting-row { background: none; color: var(--text); font: inherit; cursor: pointer; transition: opacity 0.1s ease; }
+.setting-row:active { opacity: 0.5; }
+.setting-row.danger strong { color: var(--danger); }
+/* Far from the everyday options, so it isn't hit by mistake. */
+.setting-apart { margin-top: 56px; border-top: 1px solid var(--border); }
+.switch-row { display: flex; align-items: center; gap: 16px; padding: 8px 0; cursor: pointer; }
+.switch-text { flex: 1; display: flex; flex-direction: column; gap: 4px; }
+.switch {
+  appearance: none; -webkit-appearance: none;
+  position: relative; flex-shrink: 0; margin: 0;
+  width: 50px; height: 30px; border-radius: 999px;
+  background: var(--surface-2); border: 1px solid var(--border);
+  cursor: pointer; transition: background 0.15s ease;
+}
+.switch::before {
+  content: ""; position: absolute; top: 3px; left: 3px;
+  width: 22px; height: 22px; border-radius: 50%;
+  background: var(--text-dim); transition: transform 0.15s ease;
+}
+.switch:checked { background: var(--accent); border-color: var(--accent); }
+.switch:checked::before { transform: translateX(20px); background: var(--accent-ink); }
+.choice-row { display: flex; align-items: center; justify-content: space-between; padding: 10px 0; }
+.choice-row.off { opacity: 0.4; }
+.choices { display: flex; gap: 8px; }
+.choices button {
+  min-width: 48px; height: 40px; border-radius: 999px;
+  background: var(--surface-2); border: 1px solid var(--border);
+  color: var(--text); font-size: 15px; font-weight: 600; cursor: pointer;
+}
+.choices button.chosen { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
 .settings-body hr { border: none; border-top: 1px solid var(--border); margin: 20px 0; }
 .section-title {
   padding: 14px 16px 6px;

@@ -46,6 +46,12 @@
             android:exported="false"
             android:foregroundServiceType="dataSync" />
 
+        <!-- "Download all covers": run by Android while charging on Wi-Fi (see CoverCollector). -->
+        <service
+            android:name=".CoverCollector"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+
         <!-- Lets Android Auto find and connect to NubePlayer — see CarMediaBrowserService. -->
         <service
             android:name=".CarMediaBrowserService"

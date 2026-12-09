@@ -5,6 +5,28 @@
 // the user about, skip ones that are purely internal.
 export const CHANGELOG = [
   {
+    version: "v216",
+    items: [
+      "No PC needed for artists: once the phone has read them, it saves the list to your OneDrive, so another phone gets them all at once.",
+    ],
+  },
+  {
+    version: "v215",
+    items: [
+      "Cleaner Settings: every option in Library, Backup, Help and Account now says what it does.",
+      "Starting the library from zero is now far away from Rescan, so it isn't tapped by mistake.",
+      "Account shows which Microsoft account you're signed in with.",
+    ],
+  },
+  {
+    version: "v214",
+    items: [
+      "New Settings > Downloads screen.",
+      "Smart downloads: turn them on or off, and choose 2, 4 or 6 songs ahead. It's now 6 unless you change it.",
+      "Download all covers: the phone gets every song's cover by itself while it's charging on Wi-Fi and no music is playing.",
+    ],
+  },
+  {
     version: "v213",
     items: [
       "Skipping with no signal to a song that isn't downloaded: the current song keeps playing and the app says which song it's waiting for. That song starts as soon as signal is back.",

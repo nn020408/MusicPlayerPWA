@@ -1,12 +1,14 @@
-// Settings: a short list of categories (Library, Appearance, Backup, Help,
+// Settings: a short list of categories (Library, Downloads, Appearance, Backup, Help,
 // Account) — each opens its own screen below, so Settings itself stays a
 // quick scan instead of one long page of every control at once.
 
 import { el } from "../core/dom.js";
+import { fetchAccountName } from "../data/graph.js";
 import { getLibraryRootLabel, resetLibrary } from "../data/library.js";
 import { isLibraryWorkActive, resetIndexState } from "../data/indexer.js";
 import { showToast } from "./toast.js";
 import { kickOffIndexing, libraryEvents, markLibraryStale, rescanLibrary, stopLibraryWorkAndWait, updateRescanButtonUI } from "./libraryWork.js";
+import { openDownloadSettings } from "./downloadSettings.js";
 import { openFolderPicker } from "./folderPicker.js";
 import { renderThemeList } from "./themes.js";
 
@@ -20,11 +22,22 @@ el.settingsCloseBtn.addEventListener("click", () => el.settingsOverlay.classList
 // since the last time this category was open.
 const CATEGORIES = [
   { btn: "settingsLibraryBtn", overlay: "settingsLibraryOverlay", backBtn: "settingsLibraryBackBtn", onOpen: () => { el.libraryRootLabel.textContent = getLibraryRootLabel(); updateRescanButtonUI(); } },
+  { btn: "settingsDownloadsBtn", overlay: "settingsDownloadsOverlay", backBtn: "settingsDownloadsBackBtn", onOpen: openDownloadSettings },
   { btn: "settingsAppearanceBtn", overlay: "settingsAppearanceOverlay", backBtn: "settingsAppearanceBackBtn", onOpen: renderThemeList },
   { btn: "settingsBackupBtn", overlay: "settingsBackupOverlay", backBtn: "settingsBackupBackBtn" },
   { btn: "settingsHelpBtn", overlay: "settingsHelpOverlay", backBtn: "settingsHelpBackBtn" },
-  { btn: "settingsAccountBtn", overlay: "settingsAccountOverlay", backBtn: "settingsAccountBackBtn" },
+  { btn: "settingsAccountBtn", overlay: "settingsAccountOverlay", backBtn: "settingsAccountBackBtn", onOpen: showAccountName },
 ];
+
+// Asked each time, so it can never show a previous account.
+function showAccountName() {
+  el.accountLabel.textContent = "Signed in";
+  fetchAccountName()
+    .then((name) => {
+      if (name) el.accountLabel.textContent = name;
+    })
+    .catch(() => {}); // no signal: "Signed in" is still true
+}
 
 for (const { btn, overlay, backBtn, onOpen } of CATEGORIES) {
   el[btn].addEventListener("click", () => {
@@ -43,7 +56,7 @@ for (const { btn, overlay, backBtn, onOpen } of CATEGORIES) {
 // classes means every way of closing any of them (Close, Back, Android back,
 // opening another screen from one) restores the player without each path
 // having to remember to.
-const settingsOverlays = [el.settingsOverlay, el.settingsLibraryOverlay, el.settingsAppearanceOverlay, el.settingsBackupOverlay, el.settingsHelpOverlay, el.settingsAccountOverlay];
+const settingsOverlays = [el.settingsOverlay, el.settingsLibraryOverlay, el.settingsDownloadsOverlay, el.settingsAppearanceOverlay, el.settingsBackupOverlay, el.settingsHelpOverlay, el.settingsAccountOverlay];
 function updateSettingsOpenClass() {
   document.body.classList.toggle("settings-open", settingsOverlays.some((o) => !o.classList.contains("hidden")));
 }

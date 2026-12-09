@@ -160,7 +160,7 @@ function showArtWhenLoaded(url, item, { cors = isOnlineCover(url), retried = fal
 // online cover looked up ahead of time too. Holding the loaded pictures keeps
 // them in memory for when they're needed; only the last few are kept.
 const COVER_PRELOAD_DELAY_MS = 6000;
-const COVERS_AHEAD = 5; // with the phone's cover store: small, and kept for good
+const COVERS_AHEAD = 6; // with the phone's cover store: small, and kept for good
 const preloadedCovers = new Map(); // itemId -> { url, img }
 let coverPreloadTimer = null;
 

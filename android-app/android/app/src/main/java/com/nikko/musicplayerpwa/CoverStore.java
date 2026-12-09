@@ -50,7 +50,7 @@ final class CoverStore {
     private static final String TAG = "CoverStore";
     private static final int MAX_SIDE = 800;
     private static final int JPEG_QUALITY = 88;
-    private static final long MAX_TOTAL_BYTES = 300L * 1024 * 1024; // roughly 4,000 covers; the longest unused go first
+    static final long MAX_TOTAL_BYTES = 1024L * 1024 * 1024; // roughly 20,000 covers; the longest unused go first
     private static final int MAX_PICTURE_BYTES = 16 * 1024 * 1024;
     private static final long PLAYER_WAIT_MS = 8000;
     private static final long READ_TIMEOUT_MS = 12000;
@@ -100,8 +100,16 @@ final class CoverStore {
 
     // ---------- The files ----------
 
+    static File folder(Context context) {
+        return new File(context.getFilesDir(), "covers");
+    }
+
+    static String fileName(String itemId) {
+        return itemId.replaceAll("[^A-Za-z0-9]", "_") + ".jpg";
+    }
+
     static File fileFor(Context context, String itemId) {
-        return new File(new File(context.getFilesDir(), "covers"), itemId.replaceAll("[^A-Za-z0-9]", "_") + ".jpg");
+        return new File(folder(context), fileName(itemId));
     }
 
     static boolean has(Context context, String itemId) {
@@ -222,7 +230,7 @@ final class CoverStore {
                     if (!itemId.equals(playingId)) return new Result(null, false); // skipped on
                     if (url == null) url = playingUrl;
                 }
-                if (picture == null) picture = readFromFile(context, itemId, url);
+                if (picture == null) picture = readFromFile(context, itemId, url, new DefaultDataSource.Factory(context.getApplicationContext()));
             } catch (Exception e) {
                 Log.w(TAG, "Couldn't read the cover inside " + itemId, e);
             }
@@ -240,6 +248,35 @@ final class CoverStore {
         }
     }
 
+    enum Found { COVER, NO_PICTURE, UNREADABLE }
+
+    // For CoverCollector, going through songs nobody is playing. Unlike find(),
+    // it tells trouble with the connection or OneDrive (throws) from a song
+    // that just can't be read (UNREADABLE).
+    static Found collect(Context context, String itemId) throws IOException {
+        String url = AudioCache.isFullyCached(context, itemId) ? null : NativeGraphClient.resolveDownloadUrlOnce(context, itemId);
+        Object lock = new Object();
+        Object existing = locks.putIfAbsent(itemId, lock);
+        synchronized (existing != null ? existing : lock) {
+            if (has(context, itemId)) return Found.COVER;
+            try {
+                byte[] picture = readFromFile(context, itemId, url, SmallPieceDataSource::new);
+                return picture.length > 0 && save(context, itemId, picture) != null ? Found.COVER : Found.NO_PICTURE;
+            } catch (Exception e) {
+                if (isConnectionTrouble(e)) throw new IOException("Reading the file failed", e);
+                Log.w(TAG, "Couldn't read the cover inside " + itemId + ": " + e);
+            }
+            return save(context, itemId, NativeGraphClient.downloadThumbnail(context, itemId)) != null ? Found.COVER : Found.UNREADABLE;
+        }
+    }
+
+    private static boolean isConnectionTrouble(Throwable e) {
+        for (Throwable t = e; t != null; t = t.getCause()) {
+            if (t instanceof TimeoutException || t instanceof androidx.media3.datasource.HttpDataSource.HttpDataSourceException) return true;
+        }
+        return false;
+    }
+
     private static byte[] waitForPlayer() throws Exception {
         try {
             return playingPicture.get(PLAYER_WAIT_MS, TimeUnit.MILLISECONDS);
@@ -251,14 +288,14 @@ final class CoverStore {
     // The picture in the song's header (NO_PICTURE if it has none), using the
     // player's own file readers. Reads what AudioCache already has from there,
     // and never writes to it, so it can't get in the way of the player.
-    private static byte[] readFromFile(Context context, String itemId, String url) throws Exception {
+    private static byte[] readFromFile(Context context, String itemId, String url, DataSource.Factory network) throws Exception {
         if (url == null) {
             url = AudioCache.isFullyCached(context, itemId)
                     ? "https://localhost/" // never contacted: the whole song is on the phone
                     : NativeGraphClient.resolveDownloadUrlOnce(context, itemId);
         }
-        DataSource.Factory source = AudioCache.readOnlyDataSourceFactory(context);
-        if (source == null) source = new DefaultDataSource.Factory(context.getApplicationContext());
+        DataSource.Factory source = AudioCache.readOnlyDataSourceFactory(context, network);
+        if (source == null) source = network;
         MediaItem item = new MediaItem.Builder().setUri(url).setCustomCacheKey(itemId).build();
         ListenableFuture<TrackGroupArray> reading = MetadataRetriever.retrieveMetadata(new DefaultMediaSourceFactory(source), item);
         TrackGroupArray groups;

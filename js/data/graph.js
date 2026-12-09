@@ -80,8 +80,8 @@ export async function deleteItem(itemId) {
 // Stores the in-flight PROMISE so concurrent callers share one request.
 const folderListCache = new Map();
 
-// Written by tools/scan-artists.js on the PC into the library's root folder
-// and synced by OneDrive: every song's artist, read from the local files.
+// Every song's artist, in the library's root folder. Written by the phone
+// (data/artistsShare.js) and, if it's set up, by tools/scan-artists.js on the PC.
 const ARTISTS_FILE_NAME = "nubeplayer-artists.json";
 
 export function clearFolderListCache() {
@@ -133,6 +133,36 @@ export async function fetchChanges(folderId, link) {
     next = page["@odata.nextLink"];
     if (!next) throw new Error("OneDrive's list of changes ended early");
   }
+}
+
+// The artists file as it is right now, or null if there is none.
+export async function fetchArtistsFile(folderId) {
+  let item;
+  try {
+    item = await graphGet(`${driveItemPath(folderId)}:/${ARTISTS_FILE_NAME}`, { priority: "low" });
+  } catch (err) {
+    if (err.status === 404) return null;
+    throw err;
+  }
+  const res = await fetch(item["@microsoft.graph.downloadUrl"], { cache: "no-store" });
+  if (!res.ok) throw new Error("HTTP " + res.status);
+  return res.json();
+}
+
+export async function saveArtistsFile(folderId, data) {
+  const token = await getAccessToken();
+  const res = await fetch(`${GRAPH_ROOT}${driveItemPath(folderId)}:/${ARTISTS_FILE_NAME}:/content`, {
+    method: "PUT",
+    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+    body: JSON.stringify(data),
+  });
+  if (!res.ok) throw new Error("HTTP " + res.status);
+}
+
+// Whose OneDrive this is, for Settings > Account.
+export async function fetchAccountName() {
+  const me = await graphGet("/me");
+  return [me.displayName, me.mail || me.userPrincipalName].filter(Boolean).join(" · ");
 }
 
 // The id OneDrive itself uses for an item ("root" is only a nickname).

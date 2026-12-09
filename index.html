@@ -122,6 +122,11 @@
             <span class="row-name">Library</span>
             <span class="row-chevron">›</span>
           </div>
+          <div class="row settings-category-row hidden" id="settings-downloads-btn">
+            <span class="row-icon"><svg class="icon-svg" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M7 17.5a4.5 4.5 0 0 1-.6-8.96 6 6 0 0 1 11.5 1.02A4 4 0 0 1 17.5 17.5M12 11.5v8m0 0 2.8-2.8M12 19.5l-2.8-2.8" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+            <span class="row-name">Downloads</span>
+            <span class="row-chevron">›</span>
+          </div>
           <div class="row settings-category-row" id="settings-appearance-btn">
             <span class="row-icon"><svg class="icon-svg" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.6-.8 1.6-1.6 0-.9-.7-1.3-.7-2.1 0-.9.7-1.6 1.6-1.6H17a4 4 0 0 0 4-4C21 6.6 17 3 12 3Z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="7.5" cy="11" r="1.3" fill="currentColor"/><circle cx="10.5" cy="7.3" r="1.3" fill="currentColor"/><circle cx="15" cy="7.8" r="1.3" fill="currentColor"/></svg></span>
             <span class="row-name">Appearance</span>
@@ -153,12 +158,37 @@
         <h2>Library</h2>
       </div>
       <div class="settings-body">
-        <p class="settings-row">Music folder: <strong id="library-root-label">OneDrive (everything)</strong></p>
-        <button id="change-folder-btn" class="secondary-btn">Change music folder</button>
-        <button id="resume-artists-btn" class="secondary-btn hidden">Resume reading artists</button>
-        <button id="rescan-library-btn" class="secondary-btn">Rescan library</button>
-        <button id="reset-library-btn" class="secondary-btn danger">Reset scan and start from zero</button>
-        <p id="scan-status" class="status-msg"></p>
+        <button id="change-folder-btn" class="setting-row"><strong>Music folder</strong><span class="settings-hint">Now: <span id="library-root-label">OneDrive (everything)</span>. Tap to choose another one.</span></button>
+        <button id="rescan-library-btn" class="setting-row"><strong id="rescan-title">Rescan library</strong><span id="rescan-hint" class="settings-hint">New songs show up by themselves. Use this only if something is missing.</span></button>
+        <button id="resume-artists-btn" class="setting-row hidden"><strong>Resume reading artists</strong><span class="settings-hint">Carries on from where it stopped.</span></button>
+        <p id="scan-status" class="settings-hint"></p>
+        <div class="setting-apart">
+        <button id="reset-library-btn" class="setting-row danger"><strong>Start from zero</strong><span class="settings-hint">Only if the library looks broken. Erases the scan and the artist names, then reads everything again. Your songs, playlists and music folder stay.</span></button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Android app only: js/ui/downloadSettings.js. -->
+    <div id="settings-downloads-overlay" class="overlay hidden">
+      <div class="overlay-header">
+        <button id="settings-downloads-back-btn" class="text-btn">‹ Back</button>
+        <h2>Downloads</h2>
+      </div>
+      <div class="settings-body">
+        <label class="switch-row">
+          <span class="switch-text"><strong>Smart downloads</strong><span class="settings-hint">Downloads your next songs ahead of time, so the music keeps going with no signal.</span></span>
+          <input id="smart-switch" type="checkbox" role="switch" class="switch" />
+        </label>
+        <div id="smart-ahead" class="choice-row">
+          <span>Songs ahead</span>
+          <span class="choices"><button data-ahead="2">2</button><button data-ahead="4">4</button><button data-ahead="6">6</button></span>
+        </div>
+        <hr />
+        <label class="switch-row">
+          <span class="switch-text"><strong>Download all covers</strong><span class="settings-hint">Gets the cover of every song by itself, only while charging on Wi-Fi with no music playing.</span></span>
+          <input id="covers-switch" type="checkbox" role="switch" class="switch" />
+        </label>
+        <p id="covers-status" class="settings-hint"></p>
       </div>
     </div>
 
@@ -179,10 +209,9 @@
         <h2>Backup &amp; Restore</h2>
       </div>
       <div class="settings-body">
-        <p class="settings-row">Backup your playlists and search index to a file — safe to do anytime, doesn't affect app speed.</p>
-        <button id="backup-btn" class="secondary-btn">Backup to file</button>
-        <button id="share-backup-btn" class="secondary-btn">Share backup…</button>
-        <button id="restore-btn" class="secondary-btn">Restore from file</button>
+        <button id="backup-btn" class="setting-row"><strong>Backup to file</strong><span class="settings-hint">Saves your playlists and library list to a file. Safe to do anytime.</span></button>
+        <button id="share-backup-btn" class="setting-row"><strong>Share backup</strong><span class="settings-hint">Sends that file to another app or device.</span></button>
+        <button id="restore-btn" class="setting-row"><strong>Restore from file</strong><span class="settings-hint">Adds the playlists from a backup and brings back its library list.</span></button>
         <input id="restore-file-input" type="file" accept="application/json" class="hidden" />
       </div>
     </div>
@@ -193,9 +222,9 @@
         <h2>Help</h2>
       </div>
       <div class="settings-body">
-        <button id="show-intro-btn" class="secondary-btn">📖 Show welcome guide again</button>
-        <button id="changelog-btn" class="secondary-btn">📋 What's new</button>
-        <button id="error-log-btn" class="secondary-btn">🐞 View error log</button>
+        <button id="show-intro-btn" class="setting-row"><strong>Welcome guide</strong><span class="settings-hint">Shows the first-time guide again.</span></button>
+        <button id="changelog-btn" class="setting-row"><strong>What's new</strong><span class="settings-hint">What changed in each version.</span></button>
+        <button id="error-log-btn" class="setting-row"><strong>Error log</strong><span class="settings-hint">Problems the app has noticed, to copy when something goes wrong.</span></button>
       </div>
     </div>
 
@@ -214,7 +243,8 @@
         <h2>Account</h2>
       </div>
       <div class="settings-body">
-        <button id="sign-out-btn" class="secondary-btn danger">Sign out</button>
+        <div class="setting-info"><strong>Microsoft account</strong><span id="account-label" class="settings-hint">Signed in</span></div>
+        <button id="sign-out-btn" class="setting-row danger"><strong>Sign out</strong><span class="settings-hint">Stops the music and forgets the library on this phone. Your songs in OneDrive and your playlists stay.</span></button>
       </div>
     </div>
 

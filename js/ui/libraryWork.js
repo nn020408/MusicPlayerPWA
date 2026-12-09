@@ -9,6 +9,7 @@ import { forgetCovers } from "../data/covers.js";
 import { clearFolderListCache, fetchLatestChangesLink } from "../data/graph.js";
 import { syncLibraryChanges } from "../data/librarySync.js";
 import { getLibraryRootId, isScanning, libraryTracks, loadCachedLibrary, scanLibrary, syncArtistsFile } from "../data/library.js";
+import { shareArtists } from "../data/artistsShare.js";
 import { syncIndexKeepAlive } from "../data/indexKeepAlive.js";
 import { isIndexing, isLibraryWorkActive, startIndexing, stopLibraryWork } from "../data/indexer.js";
 import { showToast } from "./toast.js";
@@ -18,6 +19,7 @@ export let libraryLoaded = false;
 // What the library work (scan, artist reading) announces, so the features that
 // care can react without the library code knowing about them:
 //   "indexProgress" - artist reading advanced (or its state changed)
+//   "loaded"        - the saved library was loaded when the app opened
 //   "scanned"       - a folder scan finished       "scanFailed" - it didn't
 //   "reset"         - the library was wiped to start again
 //   "changed"       - OneDrive had changes (a Set of the folder ids they are in)
@@ -53,6 +55,7 @@ export async function ensureLibraryLoaded() {
   }
   if (loadCachedLibrary()) {
     libraryLoaded = true;
+    libraryEvents.emit("loaded");
     kickOffIndexing(); // picks up wherever a previous session left off
     setTimeout(checkForNewMusic, SYNC_AFTER_OPEN_MS);
     return;
@@ -70,12 +73,22 @@ export async function ensureLibraryLoaded() {
 // call this without coordinating.
 export let indexState = "idle"; // idle | running | done | stopped | datasaver
 
+// Once all artists are read, the list is saved to OneDrive for the other phone.
+// A little later, so it never competes with opening the app or the first song.
+const SHARE_ARTISTS_AFTER_MS = 20000;
+let artistsShareTimer = null;
+
 export function kickOffIndexing(force) {
   updateRescanButtonUI();
   // First fill in whatever the PC-made artists file knows (one small download),
   // then let the background indexer read only what's still missing.
   syncArtistsFile()
     .then(() => startIndexing({ force, onProgress: onIndexProgress }))
+    .then((state) => {
+      if (state !== "done") return;
+      clearTimeout(artistsShareTimer);
+      artistsShareTimer = setTimeout(shareArtists, SHARE_ARTISTS_AFTER_MS);
+    })
     .finally(updateRescanButtonUI);
 }
 
@@ -176,7 +189,8 @@ export async function stopLibraryWorkAndWait() {
 // states are mutually exclusive from the user's point of view.
 export function updateRescanButtonUI() {
   const active = isLibraryWorkActive();
-  el.rescanLibraryBtn.textContent = isScanning ? "⏹ Stop scanning" : isIndexing ? "⏹ Stop indexing" : "Rescan library";
+  el.rescanTitle.textContent = isScanning ? "Stop scanning" : isIndexing ? "Stop reading artists" : "Rescan library";
+  el.rescanHint.textContent = active ? "You can carry on later." : "New songs show up by themselves. Use this only if something is missing.";
   el.rescanLibraryBtn.classList.toggle("danger", active);
 }
 

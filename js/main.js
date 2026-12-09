@@ -6,6 +6,7 @@ import "./core/errorlog.js"; // first: wraps console.error before any other modu
 import { APP_VERSION } from "./core/config.js";
 import { el } from "./core/dom.js";
 import { getActiveAccount, initAuth, signIn, signOut } from "./data/auth.js";
+import { shareSongsForCovers } from "./data/downloads.js";
 import { clearFolderListCache } from "./data/graph.js";
 import { DEFAULT_FOLDER_KEY, LIBRARY_CACHE_KEY, libraryArtistFor, libraryTracks } from "./data/library.js";
 import { ensureFavoritesPlaylist } from "./data/playlists.js";
@@ -156,6 +157,7 @@ el.signOutBtn.addEventListener("click", async () => {
   localStorage.removeItem(DEFAULT_FOLDER_KEY);
   localStorage.removeItem(LIBRARY_CACHE_KEY);
   clearFolderListCache();
+  shareSongsForCovers([]);
   markLibraryStale();
   resetPlayer();
   el.nowPlayingBar.classList.add("hidden");

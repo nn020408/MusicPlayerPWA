@@ -64,13 +64,13 @@ final class AudioCache {
 
     // For peeking into a song (its cover): uses what's stored, never adds to
     // it, so it can't hold a spot the player wants to write. null if no cache.
-    static synchronized CacheDataSource.Factory readOnlyDataSourceFactory(Context context) {
+    static synchronized CacheDataSource.Factory readOnlyDataSourceFactory(Context context, androidx.media3.datasource.DataSource.Factory network) {
         SimpleCache c = cache(context);
         if (c == null) return null;
         return new CacheDataSource.Factory()
                 .setCache(c)
                 .setCacheWriteDataSinkFactory(null)
-                .setUpstreamDataSourceFactory(new DefaultDataSource.Factory(context.getApplicationContext()))
+                .setUpstreamDataSourceFactory(network)
                 .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR);
     }
 

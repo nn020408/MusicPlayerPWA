@@ -118,7 +118,7 @@ export function replaceLibrary(tracks, folderPaths, syncLink) {
 
 // Lowercase with accents stripped, so "Celedón", "celedon" and "CELEDÓN" all
 // compare equal — matches how Windows search behaves.
-function normalizeText(s) {
+export function normalizeText(s) {
   return (s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 }
 

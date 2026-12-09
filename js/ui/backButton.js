@@ -82,10 +82,10 @@ function handleBackPress() {
     el.changelogOverlay.classList.add("hidden");
     return true;
   }
-  // Settings' category screens (Library/Appearance/Backup/Help/Account) sit
+  // Settings' category screens (Library/Downloads/Appearance/Backup/Help/Account) sit
   // on top of the category list the same way — one step back returns to it,
   // same "step out one layer at a time" rule as everything above.
-  for (const overlay of [el.settingsLibraryOverlay, el.settingsAppearanceOverlay, el.settingsBackupOverlay, el.settingsHelpOverlay, el.settingsAccountOverlay]) {
+  for (const overlay of [el.settingsLibraryOverlay, el.settingsDownloadsOverlay, el.settingsAppearanceOverlay, el.settingsBackupOverlay, el.settingsHelpOverlay, el.settingsAccountOverlay]) {
     if (!overlay.classList.contains("hidden")) {
       overlay.classList.add("hidden");
       el.settingsOverlay.classList.remove("hidden");

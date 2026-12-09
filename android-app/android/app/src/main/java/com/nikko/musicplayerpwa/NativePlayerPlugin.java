@@ -580,7 +580,8 @@ public class NativePlayerPlugin extends Plugin {
         });
     }
 
-    // Smart pre-loading for weak signal: the next PRECACHE_AHEAD songs are
+    // Smart pre-loading for weak signal: the next songs (up to 6, chosen in
+    // Settings > Downloads; see DownloadSettings) are
     // downloaded in full into AudioCache, one at a time on their own thread,
     // the very next one first. Never before the song being played has finished
     // loading itself (currentSongLoaded), so on a weak signal that one gets the
@@ -588,7 +589,6 @@ public class NativePlayerPlugin extends Plugin {
     // starts over from the new position; songs already on the phone are
     // skipped. Network trouble just means it tries again at the next song
     // change, or when the signal is back (watchForSignal).
-    private static final int PRECACHE_AHEAD = 5;
     // Stop looking further ahead past this much, so a few very long mixes can't
     // push the next songs back out of AudioCache. The next 2 always come.
     private static final long PRECACHE_MAX_BYTES = AudioCache.MAX_BYTES / 2;
@@ -604,6 +604,14 @@ public class NativePlayerPlugin extends Plugin {
         androidx.media3.datasource.cache.CacheWriter running = activePrecache;
         if (running != null) running.cancel();
         main.postDelayed(() -> precacheWhenLoaded(generation), PRECACHE_DELAY_MS);
+    }
+
+    // Settings > Downloads: stop, or fetch more, right away.
+    void songsAheadChanged() {
+        main.post(() -> {
+            ExoPlayer player = currentPlayer();
+            if (player != null && player.getCurrentMediaItem() != null) schedulePrecache();
+        });
     }
 
     private void precacheWhenLoaded(int generation) {
@@ -652,7 +660,7 @@ public class NativePlayerPlugin extends Plugin {
         if ("one".equals(qm.getRepeatMode())) return; // the same song repeats: nothing else is coming up
         NativeQueueManager.TrackDescriptor current = qm.getCurrentTrack();
         long aheadBytes = 0;
-        for (int ahead = 1; ahead <= PRECACHE_AHEAD; ahead++) {
+        for (int ahead = 1; ahead <= DownloadSettings.songsAhead(getContext()); ahead++) {
             if (generation != precacheGeneration.get()) return;
             NativeQueueManager.TrackDescriptor next = qm.peek(ahead);
             if (next == null) return;
@@ -797,12 +805,15 @@ public class NativePlayerPlugin extends Plugin {
     @PluginMethod
     public void forgetCovers(PluginCall call) {
         JSArray ids = call.getArray("itemIds", new JSArray());
+        java.util.List<String> changed = new java.util.ArrayList<>();
         for (int i = 0; i < ids.length(); i++) {
             String id = ids.optString(i, "");
             if (id.isEmpty()) continue;
             artworkCache.remove(id);
             CoverStore.forget(getContext(), id);
+            changed.add(id);
         }
+        CoverCollector.forget(getContext(), changed);
         call.resolve();
     }
 
