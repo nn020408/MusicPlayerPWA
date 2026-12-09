@@ -73,6 +73,15 @@ export function armPendingAdvanceFeedback(onStatus) {
   pendingAdvanceTimer = setTimeout(() => onStatus && onStatus("Connection trouble — hang on…"), SLOW_ADVANCE_FEEDBACK_MS);
 }
 
+// No signal, and the next song isn't on the phone: the current one keeps
+// playing, and this says which song starts once signal is back. (Before, the
+// current song just showed a loading circle, as if IT were the one waiting.)
+function showWaitingForSignal(name, onStatus) {
+  clearTimeout(pendingAdvanceTimer);
+  pendingAdvanceTimer = pendingAdvanceTimer || -1; // so the message is cleared when the song arrives
+  onStatus && onStatus(`Waiting for signal to play "${name.replace(/\.[^/.]+$/, "")}"`);
+}
+
 export function clearPendingAdvanceFeedback(onStatus) {
   if (!pendingAdvanceTimer) return;
   clearTimeout(pendingAdvanceTimer);
@@ -96,6 +105,7 @@ export function initNativeQueueSync(applyTrackChange, getOnStatus) {
   // this, armPendingAdvanceFeedback's timer had nothing to ever clear it for
   // those cases, leaving a bogus "Connection trouble" toast on screen
   // indefinitely. Harmless if a trackChanged already cleared it first.
+  p.addListener("advanceWaiting", ({ name }) => showWaitingForSignal(name || "the next song", getOnStatus()));
   p.addListener("advanceSettled", () => clearPendingAdvanceFeedback(getOnStatus()));
 
   // Covers the gap between "native advanced" and "the event actually got

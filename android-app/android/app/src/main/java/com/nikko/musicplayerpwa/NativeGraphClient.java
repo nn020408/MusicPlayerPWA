@@ -29,7 +29,29 @@ class NativeGraphClient {
         }
     }
 
-    static String resolveDownloadUrl(Context context, String itemId) throws IOException {
+    // Asked around every wait between tries. Return false to give up (the skip
+    // was cancelled).
+    interface RetryGate {
+        boolean keepTrying();
+    }
+
+    private static final Object retryWait = new Object();
+
+    // Signal is back, or a waiting skip was cancelled: don't sit out the rest
+    // of the pause before the next try.
+    static void wakeRetries() {
+        synchronized (retryWait) {
+            retryWait.notifyAll();
+        }
+    }
+
+    private static boolean isOffline(Context context) {
+        android.net.ConnectivityManager cm = (android.net.ConnectivityManager) context.getSystemService(Context.CONNECTIVITY_SERVICE);
+        android.net.NetworkInfo info = cm != null ? cm.getActiveNetworkInfo() : null;
+        return cm != null && (info == null || !info.isConnected());
+    }
+
+    static String resolveDownloadUrl(Context context, String itemId, RetryGate gate) throws IOException {
         int maxAttempts = 8;
         long delay = 2000;
         final long maxDelay = 30000;
@@ -53,9 +75,21 @@ class NativeGraphClient {
                 throw e;
             } catch (IOException e) {
                 lastError = e;
-                if (attempt == maxAttempts - 1) break;
+                if (!gate.keepTrying()) throw e;
+                // With no connection at all, waiting doesn't use up the tries:
+                // the song is still wanted when the dead zone ends.
+                // (Signal coming back wakes it at once; the first moments can
+                // still fail, so the tries after that start close together.)
+                boolean offline = isOffline(context);
+                if (offline) {
+                    attempt = -1;
+                    delay = 500;
+                } else if (attempt == maxAttempts - 1) break;
                 try {
-                    Thread.sleep(delay);
+                    synchronized (retryWait) {
+                        retryWait.wait(offline ? 10000 : delay);
+                    }
+                    if (!gate.keepTrying()) throw e;
                 } catch (InterruptedException ie) {
                     Thread.currentThread().interrupt();
                     throw e;

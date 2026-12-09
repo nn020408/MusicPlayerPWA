@@ -100,6 +100,7 @@ public class NativePlayerPlugin extends Plugin {
             cm.registerNetworkCallback(request, new android.net.ConnectivityManager.NetworkCallback() {
                 @Override
                 public void onAvailable(android.net.Network network) {
+                    NativeGraphClient.wakeRetries(); // a skip waiting for signal goes first
                     main.post(() -> {
                         ExoPlayer player = currentPlayer();
                         if (player == null || player.getCurrentMediaItem() == null) return;
@@ -217,7 +218,9 @@ public class NativePlayerPlugin extends Plugin {
                     if ("one".equals(qm.getRepeatMode())) {
                         player.seekTo(0);
                         player.play();
-                    } else {
+                    } else if (advancesInProgress.get() == 0) {
+                        // Otherwise a skip is already on its way (waiting for
+                        // signal): one more would jump over the song it's getting.
                         requestNext();
                     }
                 }
@@ -225,31 +228,38 @@ public class NativePlayerPlugin extends Plugin {
 
             @Override
             public void onPlayerError(PlaybackException error) {
+                rejectPendingStart(error.getMessage());
+                MediaItem failed = player.getCurrentMediaItem();
+                // See currentLoadUsedUnverifiedPrefetch's own comment. The link
+                // was looked up ahead of time, so it may be old, the signal may
+                // be gone, or the song really was deleted. Only OneDrive can
+                // tell (resolveAndLoadAt drops a song on its 404, and waits for
+                // signal otherwise), so it's asked for a fresh link and the song
+                // carries on where it stopped. It used to be dropped right here,
+                // which in a dead zone lost perfectly good songs.
+                if (currentLoadUsedUnverifiedPrefetch && failed != null) {
+                    currentLoadUsedUnverifiedPrefetch = false;
+                    precachedUrls.remove(failed.mediaId);
+                    if (prefetchedUrlFor(failed.mediaId) != null) prefetched = null;
+                    boolean networkProblem = error.errorCode >= 2000 && error.errorCode < 3000; // PlaybackException's ERROR_CODE_IO_*
+                    if (!networkProblem) {
+                        advanceQueue(1); // a damaged file: on to the next song, and it stays in the library
+                        return;
+                    }
+                    resumeAfterError = new ResumePoint(failed.mediaId, Math.max(0, player.getCurrentPosition()));
+                    runAdvance(() -> {
+                        NativeQueueManager qm = NativeQueueManager.getInstance(getContext());
+                        int failedPos = qm.getPosition();
+                        NativeQueueManager.TrackDescriptor track = qm.getTrackAt(failedPos);
+                        if (track == null || !track.id.equals(failed.mediaId)) return; // moved on already
+                        resolveAndLoadAt(qm, failedPos, MAX_QUEUE_ADVANCE_RETRIES);
+                    });
+                    return;
+                }
+                // Anything else goes to JS's own reconnect/retry path.
                 JSObject data = new JSObject();
                 data.put("message", error.getMessage());
                 notifyListeners("error", data);
-                rejectPendingStart(error.getMessage());
-                // See currentLoadUsedUnverifiedPrefetch's own comment -- only
-                // this specific, unverified-prefetch case gets treated as
-                // "probably gone, drop and continue." Any other playback
-                // error (a genuinely transient network blip on a freshly-
-                // resolved, confirmed-to-exist URL) is left to the existing
-                // JS-side reconnect/retry path instead of yanking a perfectly
-                // good track out of the queue over a momentary hiccup.
-                if (currentLoadUsedUnverifiedPrefetch) {
-                    currentLoadUsedUnverifiedPrefetch = false;
-                    queueExecutor.execute(() -> {
-                        NativeQueueManager qm = NativeQueueManager.getInstance(getContext());
-                        int failedPos = qm.getPosition();
-                        NativeQueueManager.TrackDescriptor failedTrack = qm.getTrackAt(failedPos);
-                        if (failedTrack == null) return;
-                        JSObject itemData = new JSObject();
-                        itemData.put("itemId", failedTrack.id);
-                        notifyListeners("itemUnavailable", itemData);
-                        qm.removeAt(failedPos);
-                        resolveAndLoadAt(qm, failedPos, MAX_QUEUE_ADVANCE_RETRIES);
-                    });
-                }
             }
         };
         player.addListener(playerListener);
@@ -261,7 +271,85 @@ public class NativePlayerPlugin extends Plugin {
     // this class's own javadoc-style comment and QueueAwarePlayer's for why
     // there's exactly one implementation of each.
     void requestNext() {
+        WaitingSkip waiting = waitingSkip;
+        if (waiting != null && !waiting.isCurrent) {
+            // Already waiting for signal to play the next song: pressing again
+            // doesn't skip past the song the screen says is coming.
+            notifyWaiting(waiting.track);
+            return;
+        }
+        if (waiting != null) cancelWaiting(); // stuck on this song: the next one may be on the phone
         advanceQueue(1);
+    }
+
+    // ---------- A skip to a song that isn't on the phone, with no signal ----------
+    // The current song simply keeps playing, the app says which song it's
+    // waiting for ("advanceWaiting"), and that song starts when signal returns.
+    // Given up if something else was chosen meanwhile, or playback was paused.
+    private static final class WaitingSkip {
+        final NativeQueueManager.TrackDescriptor track;
+        final boolean wasPlaying;
+        final boolean isCurrent; // the current song itself lost its connection, rather than a skip to another
+        WaitingSkip(NativeQueueManager.TrackDescriptor track, boolean wasPlaying, boolean isCurrent) {
+            this.track = track;
+            this.wasPlaying = wasPlaying;
+            this.isCurrent = isCurrent;
+        }
+    }
+
+    private void cancelWaiting() {
+        loadGeneration.incrementAndGet();
+        NativeGraphClient.wakeRetries();
+    }
+    private volatile WaitingSkip waitingSkip;
+
+    private static final class ResumePoint {
+        final String itemId;
+        final long positionMs;
+        ResumePoint(String itemId, long positionMs) {
+            this.itemId = itemId;
+            this.positionMs = positionMs;
+        }
+    }
+    private ResumePoint resumeAfterError; // main thread only
+    private final java.util.concurrent.atomic.AtomicInteger advancesInProgress = new java.util.concurrent.atomic.AtomicInteger();
+    private final java.util.concurrent.atomic.AtomicInteger loadGeneration = new java.util.concurrent.atomic.AtomicInteger();
+
+    private void notifyWaiting(NativeQueueManager.TrackDescriptor track) {
+        JSObject data = new JSObject();
+        data.put("itemId", track.id);
+        data.put("name", track.name);
+        notifyListeners("advanceWaiting", data);
+    }
+
+    private boolean wantsToPlayBlocking() {
+        CountDownLatch latch = new CountDownLatch(1);
+        boolean[] result = {true};
+        main.post(() -> {
+            ExoPlayer player = currentPlayer();
+            result[0] = player != null && player.getPlayWhenReady();
+            latch.countDown();
+        });
+        try {
+            latch.await(2, TimeUnit.SECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+        return result[0];
+    }
+
+    // On queueExecutor, around every wait between tries (see RetryGate).
+    private boolean keepWaitingFor(NativeQueueManager.TrackDescriptor track, int generation) {
+        if (generation != loadGeneration.get()) return false; // another song was chosen
+        WaitingSkip waiting = waitingSkip;
+        boolean playing = wantsToPlayBlocking();
+        if (waiting == null) {
+            NativeQueueManager.TrackDescriptor current = NativeQueueManager.getInstance(getContext()).getCurrentTrack();
+            waitingSkip = new WaitingSkip(track, playing, current != null && current.id.equals(track.id));
+            notifyWaiting(track);
+            return true;
+        }
+        return playing || !waiting.wasPlaying; // paused meanwhile: don't start a song on its own later
     }
 
     // Reads position and decides restart-vs-go-back on queueExecutor, the
@@ -273,6 +361,14 @@ public class NativePlayerPlugin extends Plugin {
     // single-thread executor makes rapid repeated presses process strictly
     // in order, each seeing the result of the one before it, instead of racing.
     void requestPrevious() {
+        WaitingSkip waiting = waitingSkip;
+        if (waiting != null) {
+            cancelWaiting();
+            // Changed their mind while waiting for the next song: stay on this
+            // one. If this one is itself stuck, go back a song.
+            if (waiting.isCurrent) advanceQueue(-1);
+            return;
+        }
         queueExecutor.execute(() -> {
             long pos = currentPositionBlocking();
             if (pos > 3000) {
@@ -292,7 +388,18 @@ public class NativePlayerPlugin extends Plugin {
     }
 
     private void advanceQueue(int delta) {
-        queueExecutor.execute(() -> resolveAndLoad(delta, MAX_QUEUE_ADVANCE_RETRIES));
+        runAdvance(() -> resolveAndLoad(delta, MAX_QUEUE_ADVANCE_RETRIES));
+    }
+
+    private void runAdvance(Runnable advance) {
+        advancesInProgress.incrementAndGet();
+        queueExecutor.execute(() -> {
+            try {
+                advance.run();
+            } finally {
+                main.post(advancesInProgress::decrementAndGet); // after the new song's own load, posted just before
+            }
+        });
     }
 
     // ExoPlayer enforces same-thread (main) access -- called only from
@@ -348,8 +455,7 @@ public class NativePlayerPlugin extends Plugin {
     // URL for a track deleted in the window between prefetching it and
     // actually playing it skips that check entirely and only ever surfaces
     // as a generic ExoPlayer playback error. onPlayerError() uses this flag
-    // to recover the same way a confirmed-404 would, instead of just
-    // stranding playback on a dead track.
+    // to check with OneDrive again, instead of just stranding playback there.
     private volatile boolean currentLoadUsedUnverifiedPrefetch;
 
     // Runs on queueExecutor -- resolving a download URL is a blocking network
@@ -391,6 +497,7 @@ public class NativePlayerPlugin extends Plugin {
         if (attemptsLeft <= 0) return;
         NativeQueueManager.TrackDescriptor track = qm.getTrackAt(candidatePos);
         if (track == null) return;
+        int generation = loadGeneration.get();
         try {
             String url;
             String prefetchedUrl = prefetchedUrlFor(track.id);
@@ -405,7 +512,16 @@ public class NativePlayerPlugin extends Plugin {
                 url = precachedUrl;
                 usedUnverifiedPrefetch = true;
             } else {
-                url = NativeGraphClient.resolveDownloadUrl(getContext(), track.id);
+                url = NativeGraphClient.resolveDownloadUrl(getContext(), track.id, () -> keepWaitingFor(track, generation));
+            }
+            // While this was being looked up, another song was chosen, playback
+            // was paused, or the queue was changed: leave things as they are.
+            NativeQueueManager.TrackDescriptor still = qm.getTrackAt(candidatePos);
+            if (generation != loadGeneration.get()
+                    || (waitingSkip != null && !keepWaitingFor(track, generation))
+                    || still == null || !still.id.equals(track.id)) {
+                notifyListeners("advanceSettled", new JSObject());
+                return;
             }
             prefetched = null;
             qm.commitPosition(candidatePos); // only now, having confirmed this track can actually be loaded
@@ -421,10 +537,17 @@ public class NativePlayerPlugin extends Plugin {
             // should be tried next now lives at this same index.
             resolveAndLoadAt(qm, candidatePos, attemptsLeft - 1);
         } catch (Exception e) {
+            WaitingSkip waiting = waitingSkip;
+            if (waiting != null && !keepWaitingFor(track, generation)) {
+                notifyListeners("advanceSettled", new JSObject()); // cancelled, not failed
+                return;
+            }
             Log.e(TAG, "Failed to resolve/load queue position " + candidatePos, e);
             JSObject data = new JSObject();
             data.put("message", e.getMessage());
             notifyListeners("error", data);
+        } finally {
+            waitingSkip = null;
         }
     }
 
@@ -580,7 +703,9 @@ public class NativePlayerPlugin extends Plugin {
                 .build();
         MediaItem item = new MediaItem.Builder().setUri(url).setMediaId(track.id).setCustomCacheKey(track.id).setMediaMetadata(metadata).build();
         CoverStore.setPlaying(track.id, url);
-        player.setMediaItem(item, 0);
+        ResumePoint resume = resumeAfterError;
+        resumeAfterError = null;
+        player.setMediaItem(item, resume != null && resume.itemId.equals(track.id) ? resume.positionMs : 0);
         player.prepare();
         prefetchNext();
         player.play();
@@ -884,6 +1009,8 @@ public class NativePlayerPlugin extends Plugin {
                     // here goes through JS's own existing reconnect/retry
                     // path, not the native drop-and-continue one.
                     currentLoadUsedUnverifiedPrefetch = false;
+                    loadGeneration.incrementAndGet(); // a skip still waiting for signal is off
+                    NativeGraphClient.wakeRetries();
                     MediaMetadata metadata = new MediaMetadata.Builder()
                             .setTitle(title)
                             .setArtist(artist)
@@ -920,6 +1047,9 @@ public class NativePlayerPlugin extends Plugin {
             }
             rejectPendingStart("Superseded by a newer load/play call");
             pendingStartCall = call;
+            // Stopped by a lost connection (and paused while waiting for it):
+            // load again, or play() would do nothing.
+            if (player.getPlaybackState() == Player.STATE_IDLE && player.getCurrentMediaItem() != null) player.prepare();
             player.play();
         });
     }
@@ -934,6 +1064,7 @@ public class NativePlayerPlugin extends Plugin {
         main.post(() -> {
             ExoPlayer player = currentPlayer();
             if (player != null) player.pause();
+            if (waitingSkip != null) NativeGraphClient.wakeRetries(); // it notices the pause and gives up
             // playWhenReady=false means onIsPlayingChanged(true) will never
             // fire for whatever load()/play() call is still waiting -- left
             // unresolved otherwise, confirmed on-device to hang forever
@@ -953,6 +1084,8 @@ public class NativePlayerPlugin extends Plugin {
         if (stoppedService != null) stoppedService.setUserRequestedPause(true);
         main.post(() -> {
             ExoPlayer player = currentPlayer();
+            loadGeneration.incrementAndGet();
+            NativeGraphClient.wakeRetries();
             if (player != null) {
                 player.stop();
                 player.clearMediaItems();

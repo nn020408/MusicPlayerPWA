@@ -5,6 +5,14 @@
 // the user about, skip ones that are purely internal.
 export const CHANGELOG = [
   {
+    version: "v213",
+    items: [
+      "Skipping with no signal to a song that isn't downloaded: the current song keeps playing and the app says which song it's waiting for. That song starts as soon as signal is back.",
+      "Fixed good songs sometimes being removed from the queue and library when the signal dropped while they were loading.",
+      "Fixed the waiting song being jumped over if the current one ended, or if you pressed Next again, before signal came back.",
+    ],
+  },
+  {
     version: "v212",
     items: [
       "Faster covers: they now come from inside the song itself instead of OneDrive's pictures, which often didn't load.",
