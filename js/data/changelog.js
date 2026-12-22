@@ -5,6 +5,12 @@
 // the user about, skip ones that are purely internal.
 export const CHANGELOG = [
   {
+    version: "v219",
+    items: [
+      "Loading messages show the NubePlayer cloud, floating with its note swaying, instead of a plain spinning circle: when opening folders, loading lyrics, setting up the library, and on the start-up screen.",
+    ],
+  },
+  {
     version: "v218",
     items: [
       "The Lyrics, Auto-scroll and Wrong lyrics buttons are smaller, all the same size, and fit on one line.",

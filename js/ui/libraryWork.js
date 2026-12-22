@@ -13,6 +13,7 @@ import { shareArtists } from "../data/artistsShare.js";
 import { syncIndexKeepAlive } from "../data/indexKeepAlive.js";
 import { isIndexing, isLibraryWorkActive, startIndexing, stopLibraryWork } from "../data/indexer.js";
 import { showToast } from "./toast.js";
+import { LOADER_HTML } from "./loader.js";
 
 export let libraryLoaded = false;
 
@@ -235,9 +236,9 @@ export async function rescanLibrary(scope = null, { setup = false, quiet = false
   const onProgress = (folders, tracks, warning) => {
     finalFolderCount = folders;
     finalSongCount = tracks;
-    if (setup) return setScanProgressUI(`<span class="spinner"></span>${escapeHtml(SETUP_TEXT)}`);
+    if (setup) return setScanProgressUI(`${LOADER_HTML}${escapeHtml(SETUP_TEXT)}`);
     const msg = `Scanning for search… ${folders} folder${folders === 1 ? "" : "s"}, ${tracks} song${tracks === 1 ? "" : "s"} found`;
-    setScanProgressUI(`<span class="spinner"></span>${escapeHtml(warning ? `${msg} (${warning})` : msg)}`);
+    setScanProgressUI(`${LOADER_HTML}${escapeHtml(warning ? `${msg} (${warning})` : msg)}`);
   };
   try {
     await scanLibrary(onProgress, scope, currentSyncLink);

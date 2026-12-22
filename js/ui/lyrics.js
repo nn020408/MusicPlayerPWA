@@ -7,6 +7,7 @@ import { folderPathOf, libraryArtistFor } from "../data/library.js";
 import { getLyricsForTrack, rejectLyrics, timedForThisRecording } from "../data/lyrics.js";
 import { audioEl, currentTrack, getUpcomingTracks } from "../player/player.js";
 import { showToast } from "./toast.js";
+import { LOADER_HTML } from "./loader.js";
 
 export let lyricsViewActive = false;
 
@@ -195,7 +196,7 @@ function lyricsSources(track, { now = true } = {}) {
   };
 }
 
-const LOADING_HTML = (text) => `<p class="status-msg lyrics-empty"><span class="spinner"></span>${text}</p>`;
+const LOADING_HTML = (text) => `<p class="status-msg lyrics-empty">${LOADER_HTML}${text}</p>`;
 
 export async function showLyricsForCurrentTrack() {
   const track = currentTrack();

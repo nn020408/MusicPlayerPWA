@@ -13,6 +13,7 @@ import { libraryEvents } from "./libraryWork.js";
 import { trackRow } from "./trackRow.js";
 import { openFolderActionsModal } from "./folderActions.js";
 import { openTrackActionsModal } from "./trackActions.js";
+import { LOADER_HTML } from "./loader.js";
 
 function renderBreadcrumb() {
   el.breadcrumb.innerHTML = "";
@@ -42,7 +43,7 @@ async function openFolder(folderId, pushToStack, folderName) {
   if (selectMode) exitSelectMode();
   if (pushToStack) pushFolder({ id: folderId, name: folderName });
   renderBreadcrumb();
-  el.statusMsg.innerHTML = `<span class="spinner"></span>Loading…`;
+  el.statusMsg.innerHTML = `${LOADER_HTML}Loading…`;
   el.fileList.innerHTML = "";
   // Bad/spotty signal (as opposed to navigator.onLine going false) tends to
   // fail an individual request rather than reliably — retry a few times with
@@ -53,7 +54,7 @@ async function openFolder(folderId, pushToStack, folderName) {
   try {
     const { folders, tracks } = await retryWithBackoff(() => listFolder(folderId), {
       onRetry: (attempt) => {
-        if (isStillHere()) el.statusMsg.innerHTML = `<span class="spinner"></span>Connection trouble — retrying (${attempt})…`;
+        if (isStillHere()) el.statusMsg.innerHTML = `${LOADER_HTML}Connection trouble — retrying (${attempt})…`;
       },
     });
     if (!isStillHere()) return;

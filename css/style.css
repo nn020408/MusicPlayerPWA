@@ -190,15 +190,45 @@ button { font-family: inherit; }
 .login-box h1 { margin-bottom: 4px; }
 .login-box p { color: var(--text-dim); margin-bottom: 24px; }
 .login-version { margin-top: 20px; margin-bottom: 0; }
-/* Larger, standalone variant of the inline .spinner used in status text
-   elsewhere — this one's the sole content of the boot loading screen, not
-   sitting next to a line of text, so it reads better bigger and centered
-   with a bit of space below the app name instead of inline-sized. */
-.spinner-lg {
-  width: 28px;
-  height: 28px;
-  border-width: 3px;
-  margin: 20px auto 0;
+/* The animated NubePlayer logo (js/ui/loader.js): the cloud floats, the note
+   sways. Small and inline next to a line of text (Settings); above the text in
+   the centered loading messages; bigger on the start-up screen. */
+.nube-loader {
+  display: inline-block;
+  width: 20px;
+  height: auto;
+  aspect-ratio: 260 / 232;
+  margin-right: 6px;
+  vertical-align: -4px;
+  overflow: visible;
+  animation: nube-float 1.8s ease-in-out infinite;
+}
+.status-msg .nube-loader,
+#status-msg .nube-loader {
+  display: block;
+  width: 46px;
+  margin: 0 auto 12px;
+}
+.nube-loader-lg { display: block; width: 76px; margin: 22px auto 0; }
+.nube-cloud { fill: var(--accent); }
+.nube-note {
+  fill: var(--accent-ink);
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  animation: nube-sway 0.9s ease-in-out infinite alternate;
+}
+@keyframes nube-float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-4px); }
+}
+@keyframes nube-sway {
+  from { transform: rotate(-9deg); }
+  to { transform: rotate(9deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .nube-loader { animation: nube-fade 1.6s ease-in-out infinite; }
+  .nube-note { animation: none; }
+  @keyframes nube-fade { 50% { opacity: 0.55; } }
 }
 
 .primary-btn {

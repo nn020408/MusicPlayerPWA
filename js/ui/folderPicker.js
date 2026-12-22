@@ -8,6 +8,7 @@ import { DEFAULT_FOLDER_KEY } from "../data/library.js";
 import { ensureLibraryLoaded, markLibraryStale } from "./libraryWork.js";
 import { openMainFolderView } from "./folderView.js";
 import { FOLDER_ROW_SVG } from "./icons.js";
+import { LOADER_HTML } from "./loader.js";
 
 let fpStack = [{ id: "root", name: "OneDrive" }];
 
@@ -33,13 +34,13 @@ function renderFpBreadcrumb() {
 
 async function loadFpFolder(folderId) {
   renderFpBreadcrumb();
-  el.fpFileList.innerHTML = `<p class="status-msg"><span class="spinner"></span>Loading…</p>`;
+  el.fpFileList.innerHTML = `<p class="status-msg">${LOADER_HTML}Loading…</p>`;
   const isStillHere = () => fpStack[fpStack.length - 1]?.id === folderId;
   try {
     const { folders, tracks } = await retryWithBackoff(() => listFolder(folderId), {
       onRetry: (attempt) => {
         if (isStillHere()) {
-          el.fpFileList.innerHTML = `<p class="status-msg"><span class="spinner"></span>Connection trouble — retrying (${attempt})…</p>`;
+          el.fpFileList.innerHTML = `<p class="status-msg">${LOADER_HTML}Connection trouble — retrying (${attempt})…</p>`;
         }
       },
     });
