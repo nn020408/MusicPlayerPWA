@@ -3,14 +3,8 @@
 // and length so a low-confidence guess is never shown as a match. No screen code
 // here; the panel lives in ui/lyrics.js.
 
+import { readSavedLyrics, saveLyrics } from "./lyricsStore.js";
 import { cleanTrackTitle, creditedNames, fieldMatchScore } from "./textMatch.js";
-
-// LRCLIB (lrclib.net) is a free, keyless, crowd-sourced lyrics API — same
-// "one small request for the currently-playing track only" pattern as
-// findOnlineArtwork's iTunes lookup in data/artwork.js. Cached per track id (storing the
-// in-flight promise, same pattern as thumbnailCache in graph.js) so
-// re-opening the panel for a track already seen this session doesn't refetch.
-const lyricsCache = new Map();
 
 function parseSyncedLyrics(lrc) {
   const lines = [];
@@ -79,26 +73,6 @@ function scoreLyricsCandidate(candidate, wantTitle, wantArtist, wantDuration) {
 // title alone, or artist alone, is no longer enough by itself.
 const LYRICS_MATCH_THRESHOLD = 4;
 
-async function lrclibGet(params) {
-  try {
-    const res = await fetch(`https://lrclib.net/api/get?${params}`);
-    return res.ok ? await res.json() : null;
-  } catch {
-    return null;
-  }
-}
-
-async function lrclibSearch(params) {
-  try {
-    const res = await fetch(`https://lrclib.net/api/search?${params}`);
-    if (!res.ok) return [];
-    const data = await res.json();
-    return Array.isArray(data) ? data : [];
-  } catch {
-    return [];
-  }
-}
-
 function bestScoredMatch(results, wantTitle, wantArtist, wantDuration) {
   let best = null;
   let bestScore = -Infinity;
@@ -112,40 +86,24 @@ function bestScoredMatch(results, wantTitle, wantArtist, wantDuration) {
   return bestScore >= LYRICS_MATCH_THRESHOLD ? best : null;
 }
 
-// LRCLIB is a smaller, mostly community/synced-lyrics-focused database — some
-// perfectly ordinary songs just aren't in it at all (not a matching problem,
-// a coverage gap). lyrics.ovh is a free, keyless, plain-text-only lyrics API
-// with broader mainstream/older-catalog coverage, tried only after LRCLIB's
-// own 4-strategy cascade below has already come up completely empty. No
-// synced timestamps, and no alternate candidates to score against (it's a
-// direct lookup, not a search), so this is strictly a last resort.
-async function lyricsOvhGet(artist, title) {
+// One request. { data } when it was answered (data null: not found there),
+// { failed: true } when it couldn't be (no signal, the service having trouble):
+// only an answered "not found" may be remembered as one.
+async function ask(url) {
   try {
-    const res = await fetch(`https://api.lyrics.ovh/v1/${encodeURIComponent(artist)}/${encodeURIComponent(title)}`);
-    if (!res.ok) return null;
-    const data = await res.json();
-    return data.lyrics || null;
+    const res = await fetch(url);
+    if (res.status === 429 || res.status >= 500) return { failed: true };
+    return { data: res.ok ? await res.json() : null };
   } catch {
-    return null;
+    return { failed: true };
   }
 }
 
-// sources: { getRealTags(), getDuration() } — where the caller gets the real embedded tag
-// (a promise, possibly waiting for the tag read to finish) and the song's length in
-// seconds. Called only when a fetch is really needed, so a cached track costs nothing.
-async function fetchLyricsResult(track, sources) {
-  // Prefer the real embedded tag (currentRealTags — the exact title/artist
-  // shown on screen) over item.audio, OneDrive's lighter folder-listing
-  // metadata that can be empty or wrong even when the real tag is fine. If
-  // the tag read is still in flight for this track, wait up to 3s for it —
-  // one fetch with the best available data, instead of fetching now and
-  // potentially again once the real tag shows up.
-  const realTags = await sources.getRealTags();
-
+// What the song is, for looking it up: from the real tags when known, else the
+// file name, the library and the folder.
+function lyricsQuery(track, realTags, sources) {
   const rawTitle = (realTags && realTags.title) || track.name.replace(/\.[^/.]+$/, "");
   const cleanTitle = cleanTrackTitle(rawTitle);
-  const titleCandidates = [...new Set([cleanTitle, rawTitle])];
-
   // The playing copy of a track can be from before its artist tag was read, so
   // the library's own copy (looked up by id) is the last source before the folder.
   const rawArtist = (realTags && realTags.artist) || (track.audio && track.audio.artist) || (sources.libraryArtist && sources.libraryArtist()) || "";
@@ -156,87 +114,150 @@ async function fetchLyricsResult(track, sources) {
   // A collab tag like "Diomedes Diaz/Ivan Zuleta" is tried as each artist in turn
   // (LRCLIB files most songs under one of them), then as the whole credit.
   const artistSources = rawArtist ? [...creditedNames(rawArtist), rawArtist] : [folderName];
-  const artistCandidates = [...new Set(artistSources.filter(Boolean))].slice(0, 3);
-  const artist = artistCandidates[0] || "";
-  const album = (realTags && realTags.album) || (track.audio && track.audio.album) || "";
-  const duration = sources.getDuration();
-
-  let hit = null;
-
-  // 1) Exact match on the cleaned title — most precise when it works. Still
-  // double-checked against our own duration below: LRCLIB's own duration
-  // param may be tolerant server-side in ways we can't see, and a wrong
-  // recording slipping through here would otherwise be trusted completely
-  // unscored.
-  for (const candidate of artistCandidates) {
-    if (hit) break;
-    const params = new URLSearchParams({ track_name: cleanTitle, artist_name: candidate });
-    if (album) params.set("album_name", album);
-    if (duration) params.set("duration", String(duration));
-    const result = await lrclibGet(params);
-    if (result && !isDurationMismatch(duration, result.duration)) hit = result;
-  }
-  // 2) Same, but without duration — covers a different reference recording
-  //    (radio edit vs. album version) being a few seconds off. Explicitly
-  //    checked here (not just scored) since this strategy has no candidate
-  //    list to score at all, just whatever LRCLIB hands back for the bare
-  //    title+artist — the one path most likely to return a different
-  //    edit/remix with a materially different intro length.
-  for (const candidate of artistCandidates) {
-    if (hit || !duration) break;
-    const params = new URLSearchParams({ track_name: cleanTitle, artist_name: candidate });
-    if (album) params.set("album_name", album);
-    const result = await lrclibGet(params);
-    if (result && !isDurationMismatch(duration, result.duration)) hit = result;
-  }
-  // 3) Fuzzy search, scored — try each title and artist candidate until one
-  //    clears the confidence bar, instead of trusting whichever result LRCLIB
-  //    ranks first.
-  for (const title of titleCandidates) {
-    for (const candidate of artistCandidates) {
-      if (hit) break;
-      const params = new URLSearchParams({ track_name: title, artist_name: candidate });
-      const results = await lrclibSearch(params);
-      hit = bestScoredMatch(results, cleanTitle, candidate, duration);
-    }
-  }
-  // 3b) Free-text search over title and artist together: word order, accents
-  //     and extra words in either field stop mattering.
-  if (!hit) {
-    const results = await lrclibSearch(new URLSearchParams({ q: [cleanTitle, artist].filter(Boolean).join(" ") }));
-    hit = bestScoredMatch(results, cleanTitle, artist, duration);
-  }
-  // 4) Last resort: title only, no artist constraint (covers a missing/wrong
-  //    artist tag, which is common for files with no embedded tags) — still
-  //    scored, so a low-confidence guess doesn't slip through as a real match.
-  if (!hit) {
-    const params = new URLSearchParams({ track_name: cleanTitle });
-    const results = await lrclibSearch(params);
-    hit = bestScoredMatch(results, cleanTitle, "", duration);
-  }
-
-  if (hit) {
-    return {
-      plain: hit.plainLyrics || null,
-      synced: hit.syncedLyrics ? parseSyncedLyrics(hit.syncedLyrics) : null,
-      instrumental: !!hit.instrumental,
-    };
-  }
-
-  // 5) LRCLIB has nothing at all for this track — try the broader-coverage
-  // plain-text fallback before giving up (see lyricsOvhGet above).
-  const plainFallback = artist && cleanTitle ? await lyricsOvhGet(artist, cleanTitle) : null;
-  return { plain: plainFallback, synced: null, instrumental: false };
+  const artists = [...new Set(artistSources.filter(Boolean))].slice(0, 3);
+  return {
+    cleanTitle,
+    titles: [...new Set([cleanTitle, rawTitle])],
+    artists,
+    artist: artists[0] || "",
+    album: (realTags && realTags.album) || (track.audio && track.audio.album) || "",
+    duration: sources.getDuration() || 0,
+  };
 }
 
+const getParams = (q, artist, withDuration) => {
+  const params = new URLSearchParams({ track_name: q.cleanTitle, artist_name: artist });
+  if (q.album) params.set("album_name", q.album);
+  if (withDuration) params.set("duration", String(q.duration));
+  return params;
+};
+
+// Looks the song up, skipping lyrics the user rejected for it. Resolves to
+// { hit, complete }: hit is the best lyrics found ({ id, plain, synced,
+// instrumental, duration }) or null; complete is false when some request
+// couldn't be answered, so a "nothing found" isn't to be trusted.
+async function lookUpLyrics(q, rejected) {
+  let complete = true;
+  const usable = (r) => r && !rejected.has(String(r.id));
+  const answered = (reply) => {
+    if (reply.failed) complete = false;
+    return reply.data || null;
+  };
+  const exact = (r) => (usable(r) && !isDurationMismatch(q.duration, r.duration) ? r : null);
+  const scored = (list, artist) => bestScoredMatch((Array.isArray(list) ? list : []).filter(usable), q.cleanTitle, artist, q.duration);
+
+  // 1) Exact match on the cleaned title with the first artist: nearly always the
+  // one that works, so it's asked alone first (a single request). Still checked
+  // against our own duration: LRCLIB's own duration param may be tolerant
+  // server-side in ways we can't see.
+  const first = q.artist ? exact(answered(await ask(`https://lrclib.net/api/get?${getParams(q, q.artist, !!q.duration)}`))) : null;
+  if (first) return { hit: first, complete };
+
+  // Otherwise every other way of asking at once, then the best by priority:
+  //  1) exact, the other artists      2) exact without duration (a radio edit vs.
+  //  the album version being a few seconds off; still checked against ours)
+  //  3) search, each title and artist, scored    3b) free text, title and artist
+  //  4) title only (a missing or wrong artist tag), scored
+  //  5) lyrics.ovh, plain text only, when LRCLIB has nothing at all
+  const tries = [];
+  for (const a of q.artists.slice(1)) tries.push(ask(`https://lrclib.net/api/get?${getParams(q, a, !!q.duration)}`).then((r) => exact(answered(r))));
+  if (q.duration) for (const a of q.artists) tries.push(ask(`https://lrclib.net/api/get?${getParams(q, a, false)}`).then((r) => exact(answered(r))));
+  for (const title of q.titles) {
+    for (const a of q.artists) tries.push(ask(`https://lrclib.net/api/search?${new URLSearchParams({ track_name: title, artist_name: a })}`).then((r) => scored(answered(r), a)));
+  }
+  tries.push(ask(`https://lrclib.net/api/search?${new URLSearchParams({ q: [q.cleanTitle, q.artist].filter(Boolean).join(" ") })}`).then((r) => scored(answered(r), q.artist)));
+  tries.push(ask(`https://lrclib.net/api/search?${new URLSearchParams({ track_name: q.cleanTitle })}`).then((r) => scored(answered(r), "")));
+  const ovh = q.artist && q.cleanTitle && !rejected.has("ovh") ? ask(`https://api.lyrics.ovh/v1/${encodeURIComponent(q.artist)}/${encodeURIComponent(q.cleanTitle)}`) : null;
+  const found = await Promise.all(tries);
+  const hit = found.find(Boolean);
+  if (hit) return { hit, complete };
+  const plain = ovh ? answered(await ovh) : null;
+  if (plain && plain.lyrics) return { hit: { id: "ovh", plainLyrics: plain.lyrics }, complete };
+  return { hit: null, complete };
+}
+
+// The parts of an answer worth keeping.
+const keptHit = (r) => (r ? { id: String(r.id), plain: r.plainLyrics || null, synced: r.syncedLyrics || null, instrumental: !!r.instrumental, duration: r.duration || 0 } : null);
+
+const lyricsResult = (hit) => ({
+  plain: hit ? hit.plain : null,
+  synced: hit && hit.synced ? parseSyncedLyrics(hit.synced) : null,
+  instrumental: !!(hit && hit.instrumental),
+  found: !!hit,
+  duration: hit ? hit.duration : 0,
+});
+
+// The moving line is only shown when the lyrics were timed for a recording
+// within a few seconds of the song's own length: a longer gap means a different
+// version (sped up, cut intro...) and the lit line would drift off the singing.
+// Those are shown as plain text.
+const SYNC_TOLERANCE_S = 5;
+export function timedForThisRecording(lyricsDuration, songDuration) {
+  if (!lyricsDuration || !songDuration || !isFinite(songDuration)) return true; // can't tell: trust them
+  return Math.abs(lyricsDuration - songDuration) <= SYNC_TOLERANCE_S;
+}
+
+const NOTHING_FOUND_DAYS = 7; // a song with no lyrics is asked about again after this
+
+// sources: { getRealTags(), getDuration(), folderPath(), libraryArtist() } — the
+// real embedded tag (a promise, possibly waiting for the tag read to finish),
+// the song's length in seconds, its folder and its artist from the library.
+// The real tag beats item.audio (OneDrive's lighter folder-listing metadata).
+// options.reject: the lyrics now shown are wrong for this song: never show them
+// again for it, and look for others.
+async function findLyrics(track, sources, { reject = false } = {}) {
+  const saved = (await readSavedLyrics(track.id)) || { rejected: [] };
+  const rejected = new Set(saved.rejected || []);
+  if (reject && saved.hit) rejected.add(saved.hit.id);
+  const duration = sources.getDuration() || 0;
+  if (!reject) {
+    // Saved earlier, for the same recording: lyrics found for a different edit
+    // (a much longer intro) would run out of time all through the song.
+    if (saved.hit && !isDurationMismatch(duration, saved.hit.duration)) return lyricsResult(saved.hit);
+    if (saved.savedAt && !saved.hit && saved.full && Date.now() - saved.savedAt < NOTHING_FOUND_DAYS * 86400000) return lyricsResult(null);
+  }
+  const realTags = await sources.getRealTags();
+  const { hit, complete } = await lookUpLyrics(lyricsQuery(track, realTags, sources), rejected);
+  const kept = keptHit(hit);
+  if (kept || complete) {
+    // full: a "nothing found" from a lookup that had the real tags and length.
+    saveLyrics(track.id, { savedAt: Date.now(), full: !!(realTags && duration), hit: kept, rejected: [...rejected] });
+  }
+  return lyricsResult(kept);
+}
+
+// Asking again for the same song (reopening the panel, or after looking it up
+// ahead of time) shares one lookup.
+const lyricsCache = new Map(); // itemId -> Promise<result>
+
 export function getLyricsForTrack(track, sources) {
-  if (lyricsCache.has(track.id)) return lyricsCache.get(track.id);
-  const promise = fetchLyricsResult(track, sources);
+  if (lyricsCache.has(track.id)) {
+    // Looked up ahead of time, before the song's length was known: still
+    // checked against it now, and looked up again if it's another recording.
+    return lyricsCache.get(track.id).then((r) => {
+      if (!r.found || !isDurationMismatch(sources.getDuration(), r.duration)) return r;
+      lyricsCache.delete(track.id);
+      return getLyricsForTrack(track, sources);
+    });
+  }
+  const promise = findLyrics(track, sources);
   lyricsCache.set(track.id, promise);
-  // A miss is not cached: it may have come from a lookup made before the
-  // artist tag finished loading, so reopening the panel should try again.
+  // A miss isn't kept here: it may have come from a lookup made before the
+  // artist tag finished loading, or with no signal, so reopening tries again
+  // (a real "nothing found" is remembered by findLyrics itself).
   promise.then((r) => {
-    if (!r.plain && !r.synced) lyricsCache.delete(track.id);
+    if (!r.found) lyricsCache.delete(track.id);
+  });
+  return promise;
+}
+
+// The lyrics shown are wrong for this song: hides them for good and resolves to
+// whatever else is found.
+export function rejectLyrics(track, sources) {
+  const promise = findLyrics(track, sources, { reject: true });
+  lyricsCache.set(track.id, promise);
+  promise.then((r) => {
+    if (!r.found) lyricsCache.delete(track.id);
   });
   return promise;
 }

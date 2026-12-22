@@ -161,6 +161,7 @@ export const el = {
   eqDoneBtn: document.getElementById("eq-done-btn"),
   lyricsPanel: document.getElementById("lyrics-panel"),
   lyricsAutoscrollBtn: document.getElementById("lyrics-autoscroll-btn"),
+  lyricsWrongBtn: document.getElementById("lyrics-wrong-btn"),
   fullPlayerArt: document.querySelector(".full-player-art"),
   fullArt: document.getElementById("full-art"),
   fullArtFallback: document.getElementById("full-art-fallback"),

@@ -31,14 +31,17 @@ export class NativeAudioElement extends EventTarget {
     this._pendingMetadata = { title: "", artist: "", album: "" };
     this.preload = "auto"; // unused, kept only for API parity with <audio>
     this.playbackRate = 1;
+    // Set by a seek: a position report already on its way from before the
+    // jump can arrive after it, and would pull the slider and lyrics back.
+    this._seekGuard = null;
 
     plugin.addListener("playbackState", ({ playing, positionMs, durationMs }) => {
-      if (positionMs != null) this._currentTime = positionMs / 1000;
+      if (positionMs != null) this._takePosition(positionMs / 1000);
       if (durationMs != null && isFinite(durationMs) && durationMs > 0) this._duration = durationMs / 1000;
       this._setPaused(!playing);
     });
     plugin.addListener("positionUpdate", ({ positionMs, durationMs }) => {
-      if (positionMs != null) this._currentTime = positionMs / 1000;
+      if (positionMs != null) this._takePosition(positionMs / 1000);
       if (durationMs != null && isFinite(durationMs) && durationMs > 0) this._duration = durationMs / 1000;
       this.dispatchEvent(new Event("timeupdate"));
     });
@@ -62,6 +65,20 @@ export class NativeAudioElement extends EventTarget {
     });
   }
 
+  // For one second after a seek, a report far from where you jumped to is
+  // from before the jump and is ignored.
+  _takePosition(seconds) {
+    const guard = this._seekGuard;
+    if (guard) {
+      if (Date.now() < guard.until) {
+        if (Math.abs(seconds - guard.target) > 1.5) return;
+      } else {
+        this._seekGuard = null;
+      }
+    }
+    this._currentTime = seconds;
+  }
+
   get currentTime() {
     return this._currentTime;
   }
@@ -77,6 +94,7 @@ export class NativeAudioElement extends EventTarget {
     // guard, reconnecting after a dropped connection silently restarted the
     // track from the beginning instead of resuming.
     if (this._pendingLoad) return;
+    this._seekGuard = { target: seconds, until: Date.now() + 1000 };
     this._plugin.seekTo({ positionMs: Math.round(seconds * 1000) });
     // A real <audio> element fires "seeked" asynchronously once the seek
     // actually completes; approximate that here so updatePositionState()
@@ -100,6 +118,7 @@ export class NativeAudioElement extends EventTarget {
     return this._src;
   }
   set src(url) {
+    this._seekGuard = null;
     this._src = url;
     this._pendingLoad = url;
     this._error = null;

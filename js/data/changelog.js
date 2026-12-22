@@ -5,6 +5,19 @@
 // the user about, skip ones that are purely internal.
 export const CHANGELOG = [
   {
+    version: "v217",
+    items: [
+      "Lyrics light up exactly when each line is sung, instead of up to half a second late, and catch up at once when you jump in the song.",
+      "Moving the song slider (or holding Next/Previous) jumps the lyrics straight to the right line.",
+      "Lyrics are kept on the phone: once a song's lyrics have been found, they open instantly, also with no signal.",
+      "Once you've used lyrics, the next songs' lyrics are found ahead of time too.",
+      "Songs with no lyrics answer much faster, and the app remembers them for a week instead of searching every time.",
+      "Touching the lyrics to read ahead or back pauses auto-scroll for a few seconds after you let go.",
+      "New Wrong lyrics button: hides the wrong lyrics for that song for good and looks for the right ones.",
+      "Lyrics timed for a different recording of the song (more than 5 seconds longer or shorter) are shown as plain text instead of a moving line that drifts off.",
+    ],
+  },
+  {
     version: "v216",
     items: [
       "No PC needed for artists: once the phone has read them, it saves the list to your OneDrive, so another phone gets them all at once.",

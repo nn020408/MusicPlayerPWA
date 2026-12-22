@@ -1043,6 +1043,7 @@ body.settings-open #now-playing-bar, body.settings-open #tab-bar { display: none
 /* Lyrics — occupies the same flex slot as .full-player-art (see the toggle
    in app.js), so it needs the same flex:1/min-height:0 to size correctly. */
 .lyrics-panel {
+  position: relative; /* lines are scrolled to by their offsetTop within it */
   flex: 1;
   min-height: 0;
   overflow-y: auto;
@@ -1085,7 +1086,9 @@ body.settings-open #now-playing-bar, body.settings-open #tab-bar { display: none
 .chip.chip-icon .icon-svg { width: 18px; height: 18px; }
 
 /* "Lyrics" pill under the cover (Amazon's Lyrics / X-Ray chips). */
-.full-player-chips { display: flex; gap: 12px; margin-top: 22px; }
+.full-player-chips { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 22px; }
+.chip.lyrics-wrong-btn { padding: 10px 14px; }
+.lyrics-note { margin: 0 0 4px; font-size: 13px; line-height: 1.4; text-align: center; color: var(--text-dim); }
 .chip {
   padding: 10px 34px;
   border: none;
