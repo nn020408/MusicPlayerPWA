@@ -188,10 +188,11 @@ const lyricsResult = (hit) => ({
 });
 
 // The moving line is only shown when the lyrics were timed for a recording
-// within a few seconds of the song's own length: a longer gap means a different
+// within 10 seconds of the song's own length (a longer ending or a bit of
+// silence doesn't move the lines): a longer gap means a different
 // version (sped up, cut intro...) and the lit line would drift off the singing.
 // Those are shown as plain text.
-const SYNC_TOLERANCE_S = 5;
+const SYNC_TOLERANCE_S = 10;
 export function timedForThisRecording(lyricsDuration, songDuration) {
   if (!lyricsDuration || !songDuration || !isFinite(songDuration)) return true; // can't tell: trust them
   return Math.abs(lyricsDuration - songDuration) <= SYNC_TOLERANCE_S;

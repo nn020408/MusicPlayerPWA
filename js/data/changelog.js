@@ -5,6 +5,13 @@
 // the user about, skip ones that are purely internal.
 export const CHANGELOG = [
   {
+    version: "v218",
+    items: [
+      "The Lyrics, Auto-scroll and Wrong lyrics buttons are smaller, all the same size, and fit on one line.",
+      "Lyrics only switch to plain text when they were timed for a recording more than 10 seconds longer or shorter, so songs with just a longer ending keep their moving line.",
+    ],
+  },
+  {
     version: "v217",
     items: [
       "Lyrics light up exactly when each line is sung, instead of up to half a second late, and catch up at once when you jump in the song.",

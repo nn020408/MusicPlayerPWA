@@ -101,6 +101,7 @@ const reset = () => { requests.length = 0; run("lyricsCache.clear()"); };
   // Stricter: the moving line only for lyrics timed to this recording.
   check("lyrics 17 s longer than the song are for another recording", ctx.timedForThisRecording(385, 368) === false);
   check("a few seconds off is still this recording", ctx.timedForThisRecording(212, 209) === true && ctx.timedForThisRecording(205, 210) === true);
+  check("a longer ending (Dime Como Te Olvido: 4:52 song, 4:47 lyrics) keeps the moving line", ctx.timedForThisRecording(287, 292.4) === true);
   check("unknown lengths are trusted", ctx.timedForThisRecording(0, 368) === true && ctx.timedForThisRecording(385, NaN) === true);
   process.exit(bad ? 1 : 0);
 })().catch((e) => { console.log("FAIL crashed " + e.stack); process.exit(1); });
